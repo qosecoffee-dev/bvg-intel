@@ -109,6 +109,8 @@ const STATE = {
   purchaseOrders: [],
   vendors: [],
   teamBar: [],
+  pastryDisplay: [],
+  settings: {},
   draftDaily: {},
   draftMonthly: {},
   draftPar: {},
@@ -456,14 +458,35 @@ function getIngUnitCost(ing) {
   return Number(ing.unitCost) || 0;
 }
 
+function extractMonthKeyFromRow(r) {
+  const rawM = String(r.monthKey || r.month || '').trim();
+  if (/^\d{4}-\d{2}/.test(rawM)) return rawM.slice(0, 7);
+  const rawD = String(r.date || r.tanggal || '').trim();
+  const mIso = rawD.match(/^(\d{4})[-\/](\d{1,2})/);
+  if (mIso) return `${mIso[1]}-${String(mIso[2]).padStart(2, '0')}`;
+  const mDmy = rawD.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+  if (mDmy) return `${mDmy[3]}-${String(mDmy[2]).padStart(2, '0')}`;
+  return '';
+}
+
 function getDailyRecord(dateStr, ingId) {
   const draftKey = `${dateStr}__${ingId}`;
-  const saved = STATE.invDaily.find(r => String(r.date) === String(dateStr) && String(r.ingId) === String(ingId));
+  const idClean = String(ingId).trim();
+  const ingMaster = STATE.ingredients.find(x => String(x.id).trim() === idClean);
+  const nameClean = ingMaster ? String(ingMaster.name || '').trim().toLowerCase() : '';
+
+  const saved = STATE.invDaily.find(r => {
+    if (String(r.date).slice(0, 10) !== String(dateStr).slice(0, 10)) return false;
+    const rId = String(r.ingId || r.id || '').trim();
+    if (rId && rId === idClean) return true;
+    const rName = String(r.ingName || r.name || '').trim().toLowerCase();
+    return Boolean(nameClean && rName && rName === nameClean);
+  });
   const draft = STATE.draftDaily[draftKey];
 
-  const inQty = draft && draft.inQty !== undefined ? Number(draft.inQty) || 0 : (saved ? Number(saved.inQty) || 0 : 0);
-  const outQty = draft && draft.outQty !== undefined ? Number(draft.outQty) || 0 : (saved ? Number(saved.outQty) || 0 : 0);
-  const wasteQty = draft && draft.wasteQty !== undefined ? Number(draft.wasteQty) || 0 : (saved ? Number(saved.wasteQty) || 0 : 0);
+  const inQty = draft && draft.inQty !== undefined ? Number(draft.inQty) || 0 : (saved ? Number(saved.inQty ?? saved.in) || 0 : 0);
+  const outQty = draft && draft.outQty !== undefined ? Number(draft.outQty) || 0 : (saved ? Number(saved.outQty ?? saved.out) || 0 : 0);
+  const wasteQty = draft && draft.wasteQty !== undefined ? Number(draft.wasteQty) || 0 : (saved ? Number(saved.wasteQty ?? saved.waste) || 0 : 0);
   const clQty = inQty - outQty - wasteQty;
 
   return {
@@ -471,15 +494,21 @@ function getDailyRecord(dateStr, ingId) {
     outQty,
     wasteQty,
     clQty,
-    picName: saved ? (saved.picName || '') : '',
+    picName: saved ? (saved.picName || saved.pic || '') : '',
     updatedAt: saved ? (saved.updatedAt || '') : '',
     isDirty: Boolean(draft)
   };
 }
 
 function getMonthlySummaryMap(mKey) {
+  const targetMonth = String(mKey || '').trim().slice(0, 7);
   const map = {};
+  const idLookup = {};
+  const nameLookup = {};
+
   STATE.ingredients.forEach(ing => {
+    const idKey = String(ing.id).trim();
+    const nmKey = String(ing.name || '').trim().toLowerCase();
     map[ing.id] = {
       ingId: ing.id,
       totalIn: 0,
@@ -494,30 +523,65 @@ function getMonthlySummaryMap(mKey) {
       picName: '',
       updatedAt: ''
     };
+    if (idKey) idLookup[idKey] = ing.id;
+    if (nmKey) nameLookup[nmKey] = ing.id;
   });
 
+  // Gabungkan data tersimpan + perubahan draft aktif di tab Daily Inv
+  const mergedDaily = {};
   STATE.invDaily.forEach(r => {
-    const rMonth = r.monthKey || String(r.date || '').slice(0, 7);
-    if (rMonth !== mKey) return;
-    if (!map[r.ingId]) {
-      map[r.ingId] = {
-        ingId: r.ingId, totalIn: 0, totalOut: 0, totalWaste: 0, totalCl: 0,
+    const rMonth = extractMonthKeyFromRow(r);
+    if (rMonth !== targetMonth) return;
+    const rawId = String(r.ingId || r.id || '').trim();
+    const rawName = String(r.ingName || r.name || '').trim().toLowerCase();
+    const matchedId = idLookup[rawId] || nameLookup[rawName] || rawId;
+    if (!matchedId) return;
+    const dStr = String(r.date || '').slice(0, 10) || 'no_date';
+    mergedDaily[`${dStr}__${matchedId}`] = {
+      ingId: matchedId,
+      inQty: Number(r.inQty ?? r.in) || 0,
+      outQty: Number(r.outQty ?? r.out) || 0,
+      wasteQty: Number(r.wasteQty ?? r.waste) || 0
+    };
+  });
+
+  Object.keys(STATE.draftDaily).forEach(k => {
+    const [dStr, rawId] = k.split('__');
+    if (!dStr || dStr.slice(0, 7) !== targetMonth) return;
+    const matchedId = idLookup[String(rawId).trim()] || rawId;
+    const d = STATE.draftDaily[k] || {};
+    mergedDaily[`${dStr}__${matchedId}`] = {
+      ingId: matchedId,
+      inQty: Number(d.inQty) || 0,
+      outQty: Number(d.outQty) || 0,
+      wasteQty: Number(d.wasteQty) || 0
+    };
+  });
+
+  Object.values(mergedDaily).forEach(rec => {
+    if (!map[rec.ingId]) {
+      map[rec.ingId] = {
+        ingId: rec.ingId, totalIn: 0, totalOut: 0, totalWaste: 0, totalCl: 0,
         soQty: '', selisih: 0, pemakaianBar: 0, wasteCost: 0, valueSo: 0, picName: '', updatedAt: ''
       };
     }
-    map[r.ingId].totalIn += Number(r.inQty) || 0;
-    map[r.ingId].totalOut += Number(r.outQty) || 0;
-    map[r.ingId].totalWaste += Number(r.wasteQty) || 0;
+    map[rec.ingId].totalIn += rec.inQty;
+    map[rec.ingId].totalOut += rec.outQty;
+    map[rec.ingId].totalWaste += rec.wasteQty;
   });
 
   STATE.invMonthly.forEach(m => {
-    if (String(m.monthKey) !== mKey) return;
-    if (!map[m.ingId]) return;
-    if (m.soQty !== '' && m.soQty !== null && m.soQty !== undefined) {
-      map[m.ingId].soQty = Number(m.soQty);
+    const mMon = String(m.monthKey || m.month || '').trim().slice(0, 7);
+    if (mMon !== targetMonth) return;
+    const rawId = String(m.ingId || m.id || '').trim();
+    const matchedId = idLookup[rawId] || rawId;
+    if (!map[matchedId]) return;
+    const rawSo = m.soQty !== undefined ? m.soQty : m.so;
+    if (rawSo !== '' && rawSo !== null && rawSo !== undefined) {
+      map[matchedId].soQty = Number(rawSo);
     }
-    map[m.ingId].picName = m.picName || '';
-    map[m.ingId].updatedAt = m.updatedAt || '';
+    map[matchedId].picName = m.picName || m.pic || '';
+    map[matchedId].updatedAt = m.updatedAt || '';
   });
 
   STATE.ingredients.forEach(ing => {
@@ -527,7 +591,7 @@ function getMonthlySummaryMap(mKey) {
     s.pemakaianBar = s.totalOut * unitCost;
     s.wasteCost = s.totalWaste * unitCost;
 
-    const draft = STATE.draftMonthly[`${mKey}__${ing.id}`];
+    const draft = STATE.draftMonthly[`${targetMonth}__${ing.id}`];
     const activeSo = draft && draft.soQty !== undefined ? draft.soQty : s.soQty;
     if (activeSo !== '' && activeSo !== null && activeSo !== undefined) {
       const soNum = Number(activeSo) || 0;
@@ -595,7 +659,9 @@ function saveCacheToLocal() {
       invMonthly: STATE.invMonthly,
       purchaseOrders: STATE.purchaseOrders,
       vendors: STATE.vendors,
-      teamBar: STATE.teamBar
+      teamBar: STATE.teamBar,
+      pastryDisplay: STATE.pastryDisplay,
+      settings: STATE.settings
     }));
   } catch (e) {}
 }
@@ -611,6 +677,8 @@ function loadCacheFromLocal() {
     STATE.purchaseOrders = raw.purchaseOrders || [];
     STATE.vendors = raw.vendors || [];
     STATE.teamBar = raw.teamBar || [];
+    STATE.pastryDisplay = raw.pastryDisplay || [];
+    STATE.settings = raw.settings || {};
     return true;
   } catch (e) {
     return false;
@@ -648,11 +716,13 @@ async function loadAllData(silent = false) {
     if (data.status === 'ok') {
       STATE.ingredients = data.ingredients || [];
       STATE.recipes = data.recipes || [];
-      STATE.invDaily = data.invDaily || [];
-      STATE.invMonthly = data.invMonthly || [];
+      STATE.invDaily = data.invDaily || data.daily || [];
+      STATE.invMonthly = data.invMonthly || data.monthly || [];
       STATE.purchaseOrders = data.purchaseOrders || [];
       STATE.vendors = data.vendors || [];
       STATE.teamBar = data.teamBar || [];
+      STATE.pastryDisplay = data.pastryDisplay || [];
+      STATE.settings = data.settings || {};
       STATE.lastSyncTime = nowStr;
       STATE.lastSyncOk = true;
       STATE.lastSyncMsg = `Berhasil (${STATE.ingredients.length} bahan, ${STATE.teamBar.length} PIC)`;
@@ -725,7 +795,6 @@ function togglePicLogCard(idx) {
 function renderPicLogsListHtml() {
   const targetDate = String(STATE.homeLogDate || getLocalTodayStr()).slice(0, 10);
 
-  // Filter berdasarkan tanggal yang dipilih lalu kelompokkan per Nama PIC
   const filteredLogs = STATE.invDaily
     .filter(r => String(r.picName || '').trim() !== '' && String(r.date || '').slice(0, 10) === targetDate)
     .sort((a, b) => parseLogTimestamp(b.updatedAt || b.date) - parseLogTimestamp(a.updatedAt || a.date));
