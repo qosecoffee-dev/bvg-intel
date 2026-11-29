@@ -296,7 +296,6 @@ window.filterPastrySearchList = function (val) {
   const hiddenEl = document.getElementById('pstSelectedIngId');
   let selId = hiddenEl ? hiddenEl.value : '';
 
-  // Otomatis pilih jika hasil pencarian menyisakan 1 item pastry saja
   if (filtered.length === 1) {
     selId = String(filtered[0].id);
     if (hiddenEl) hiddenEl.value = selId;
@@ -341,123 +340,104 @@ window.selectPastrySearchItem = function (ingId) {
 
 // ==================== MODAL: TAMBAH BATCH PASTRY KE DISPLAY ====================
 window.openAddPastryBatchModal = function () {
-  const allPastry = getPastryItemsMaster();
-  const defaultSelId = allPastry.length === 1 ? String(allPastry[0].id) : '';
-  const defaultIng = defaultSelId ? allPastry[0] : null;
-  const defaultPreviewHtml = defaultIng
-    ? `✅ <b>${escHtml(defaultIng.name)}</b> • Maksimal display <b>${Number(defaultIng.maxDisplay || 1)} ${escHtml(defaultIng.displayUnit || 'Hari')}</b> • Alert Kuning (B1G1) mulai <b>${Number(defaultIng.yellowLead || 0)} ${escHtml(defaultIng.displayUnit || 'Hari')}</b> sebelum expired.`
-    : '';
+  try {
+    const allPastry = getPastryItemsMaster();
+    const defaultSelId = allPastry.length === 1 ? String(allPastry[0].id) : '';
+    const defaultIng = defaultSelId ? allPastry[0] : null;
+    const defaultPreviewHtml = defaultIng
+      ? `✅ <b>${escHtml(defaultIng.name)}</b> • Maksimal display <b>${Number(defaultIng.maxDisplay || 1)} ${escHtml(defaultIng.displayUnit || 'Hari')}</b> • Alert Kuning (B1G1) mulai <b>${Number(defaultIng.yellowLead || 0)} ${escHtml(defaultIng.displayUnit || 'Hari')}</b> sebelum expired.`
+      : '';
 
-  openModal('🥐 Keluarkan Pastry / Cake ke Display', `
-    <div class="space-y-3">
-      <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
-        <span>Kelola daftar &amp; durasi item pastry:</span>
-        <button type="button" onclick="openPastryManagerModal('config')" class="font-extrabold underline text-amber-800">
-          + Tambah / Edit / Hapus
+    openModal('🥐 Keluarkan Pastry / Cake ke Display', `
+      <div class="space-y-3">
+        <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+          <span>Kelola daftar &amp; durasi item pastry:</span>
+          <button type="button" onclick="openPastryManagerModal('config')" class="font-extrabold underline text-amber-800">
+            + Tambah / Edit / Hapus
+          </button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">Cari &amp; Pilih Item Pastry / Cake</label>
+          <div class="relative flex items-center mb-1.5">
+            <input id="pstSearchInput" type="text" oninput="filterPastrySearchList(this.value)"
+              placeholder="Ketik nama croissant, danish, cake..."
+              class="w-full pl-3 pr-8 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
+            <button type="button" onclick="const el=document.getElementById('pstSearchInput'); if(el) el.value=''; filterPastrySearchList('');"
+              class="absolute right-2.5 text-stone-400 text-xs font-bold">✕</button>
+          </div>
+          <input id="pstSelectedIngId" type="hidden" value="${escHtml(defaultSelId)}" />
+          <div id="pstSearchResults" class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+            ${buildPastrySearchResultsHtml('', defaultSelId)}
+          </div>
+        </div>
+
+        <div id="pstRulePreview" class="${defaultSelId ? '' : 'hidden'} px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-950">
+          ${defaultPreviewHtml}
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">Jumlah Keluar (pcs)</label>
+            <input id="pstQtyInput" type="number" inputmode="numeric" placeholder="Contoh: 6"
+              class="w-full px-3 py-2 rounded-xl border border-amber-400 text-xs font-extrabold focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">Waktu Mulai Display</label>
+            <input id="pstStartInput" type="datetime-local" value="${getNowWibInputStr()}"
+              class="w-full px-2 py-2 rounded-xl border border-stone-300 text-[11px] bg-white" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-stone-700 mb-1">Catatan (Opsional)</label>
+          <input id="pstNotesInput" type="text" placeholder="Contoh: Kloter pagi etalase atas"
+            class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        </div>
+
+        ${renderPicPinBoxHtml('pstAddAuth', 'PIC Pengeluar Display')}
+
+        <button id="btnSubmitAddPastry" type="button" onclick="submitAddPastryBatch()"
+          class="w-full py-3 rounded-xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
+          💾 Catat ke Display Sekarang
         </button>
       </div>
-
-      <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">Cari &amp; Pilih Item Pastry / Cake</label>
-        <div class="relative flex items-center mb-1.5">
-          <input id="pstSearchInput" type="text" oninput="filterPastrySearchList(this.value)"
-            placeholder="Ketik nama croissant, danish, cake..."
-            class="w-full pl-3 pr-8 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
-          <button type="button" onclick="const el=document.getElementById('pstSearchInput'); if(el) el.value=''; filterPastrySearchList('');"
-            class="absolute right-2.5 text-stone-400 text-xs font-bold">✕</button>
-        </div>
-        <input id="pstSelectedIngId" type="hidden" value="${escHtml(defaultSelId)}" />
-        <div id="pstSearchResults" class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-          ${buildPastrySearchResultsHtml('', defaultSelId)}
-        </div>
-      </div>
-
-      <div id="pstRulePreview" class="${defaultSelId ? '' : 'hidden'} px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-950">
-        ${defaultPreviewHtml}
-      </div>
-
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Jumlah Keluar (pcs)</label>
-          <input id="pstQtyInput" type="number" inputmode="numeric" placeholder="Contoh: 6"
-            class="w-full px-3 py-2 rounded-xl border border-amber-400 text-xs font-extrabold focus:outline-none" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Waktu Mulai Display</label>
-          <input id="pstStartInput" type="datetime-local" value="${getNowWibInputStr()}"
-            class="w-full px-2 py-2 rounded-xl border border-stone-300 text-[11px] bg-white" />
-        </div>
-      </div>
-
-      <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">Catatan (Opsional)</label>
-        <input id="pstNotesInput" type="text" placeholder="Contoh: Kloter pagi etalase atas"
-          class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-      </div>
-
-      ${renderPicPinBoxHtml('pstAddAuth', 'PIC Pengeluar Display')}
-
-      <div id="pstAddErrBox" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-[11px] text-rose-800 font-semibold"></div>
-
-      <button id="btnSubmitAddPastry" type="button" onclick="submitAddPastryBatch()"
-        class="w-full py-3 rounded-xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
-        💾 Catat ke Display Sekarang
-      </button>
-    </div>
-  `);
+    `);
+  } catch (err) {
+    alert('Gagal membuka form display pastry: ' + (err && err.message ? err.message : err));
+  }
 };
 
 window.submitAddPastryBatch = async function () {
-  const errBox = document.getElementById('pstAddErrBox');
-  const showErr = (msg) => {
-    if (errBox) {
-      errBox.textContent = msg;
-      errBox.classList.remove('hidden');
+  try {
+    const ingId = document.getElementById('pstSelectedIngId')?.value || '';
+    const qty = Number(document.getElementById('pstQtyInput')?.value) || 0;
+    const startedAt = document.getElementById('pstStartInput')?.value || '';
+    const notes = (document.getElementById('pstNotesInput')?.value || '').trim();
+
+    if (!ingId) {
+      showToast('Ketuk dan pilih item pastry dari daftar terlebih dahulu');
+      return;
     }
-    if (typeof showToast === 'function') showToast(msg);
-  };
+    if (qty <= 0) {
+      showToast('Isi jumlah keluar display > 0 pcs');
+      return;
+    }
+    const auth = getPicPinValues('pstAddAuth');
+    if (!auth) return;
 
-  const ingId = document.getElementById('pstSelectedIngId')?.value || '';
-  const qty = Number(document.getElementById('pstQtyInput')?.value) || 0;
-  const startedAt = document.getElementById('pstStartInput')?.value || '';
-  const notes = (document.getElementById('pstNotesInput')?.value || '').trim();
-
-  if (!ingId) {
-    showErr('Ketuk dan pilih item pastry dari daftar terlebih dahulu.');
-    return;
-  }
-  if (qty <= 0) {
-    showErr('Isi jumlah keluar display > 0 pcs.');
-    return;
-  }
-  const auth = getPicPinValues('pstAddAuth');
-  if (!auth) return;
-
-  const btn = document.getElementById('btnSubmitAddPastry');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = '⏳ Menyimpan ke Google Sheets...';
-  }
-
-  const ok = await postToBackend({
-    action: 'addPastryBatch',
-    ingId,
-    qty,
-    startedAt,
-    notes,
-    picName: auth.picName,
-    pin: auth.pin
-  }, 'Pastry berhasil dicatat ke display!');
-
-  if (btn) {
-    btn.disabled = false;
-    btn.textContent = '💾 Catat ke Display Sekarang';
-  }
-
-  if (ok) {
     closeModal();
-  } else {
-    showErr('Gagal menyimpan ke Google Sheets. Pastikan PIN benar & deployment Apps Script sudah diperbarui ke Versi baru.');
+    await postToBackend({
+      action: 'addPastryBatch',
+      ingId,
+      qty,
+      startedAt,
+      notes,
+      picName: auth.picName,
+      pin: auth.pin
+    }, 'Pastry berhasil dicatat ke display!');
+  } catch (err) {
+    alert('Error simpan display pastry: ' + (err && err.message ? err.message : err));
   }
 };
 
@@ -525,13 +505,8 @@ window.submitUpdatePastryBatch = async function (batchId, mode) {
   const auth = getPicPinValues('pstUpdAuth');
   if (!auth) return;
 
-  const btn = document.getElementById('btnSubmitUpdPastry');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = '⏳ Menyimpan...';
-  }
-
-  const ok = await postToBackend({
+  closeModal();
+  await postToBackend({
     action: 'updatePastryBatch',
     batchId,
     mode,
@@ -540,12 +515,6 @@ window.submitUpdatePastryBatch = async function (batchId, mode) {
     picName: auth.picName,
     pin: auth.pin
   }, 'Status display pastry diperbarui!');
-
-  if (btn) {
-    btn.disabled = false;
-    btn.textContent = '💾 Simpan Update Status';
-  }
-  if (ok) closeModal();
 };
 
 // ==================== MODAL: ATUR DURASI, EDIT & HAPUS ITEM PASTRY ====================
@@ -669,7 +638,7 @@ window.submitNewPastryMasterItem = async function () {
     return;
   }
   const newId = 'ing_' + Date.now();
-  const ok = await postToBackend({
+  await postToBackend({
     action: 'saveIngredient',
     ingredient: {
       id: newId,
@@ -686,9 +655,7 @@ window.submitNewPastryMasterItem = async function () {
     }
   }, `Item ${name} ditambahkan!`);
 
-  if (ok) {
-    openPastryManagerModal('config');
-  }
+  openPastryManagerModal('config');
 };
 
 window.saveExistingPastryConfig = async function (ingId) {
@@ -703,7 +670,14 @@ window.saveExistingPastryConfig = async function (ingId) {
     return;
   }
 
-  const ok = await postToBackend({
+  if (existing) {
+    existing.name = newName;
+    existing.maxDisplay = maxDisplay;
+    existing.displayUnit = displayUnit;
+    existing.yellowLead = yellowLead;
+  }
+
+  await postToBackend({
     action: 'saveIngredient',
     ingredient: {
       ...(existing || {}),
@@ -717,30 +691,20 @@ window.saveExistingPastryConfig = async function (ingId) {
     }
   }, `Perubahan "${newName}" tersimpan!`);
 
-  if (ok) {
-    if (existing) {
-      existing.name = newName;
-      existing.maxDisplay = maxDisplay;
-      existing.displayUnit = displayUnit;
-      existing.yellowLead = yellowLead;
-    }
-    openPastryManagerModal('config');
-  }
+  openPastryManagerModal('config');
 };
 
 window.deletePastryMasterItem = async function (ingId, ingName) {
   const confirmed = window.confirm(`Hapus item pastry "${ingName}" dari daftar pastry?`);
   if (!confirmed) return;
 
-  const ok = await postToBackend({
+  STATE.ingredients = (STATE.ingredients || []).filter(x => String(x.id) !== String(ingId));
+  await postToBackend({
     action: 'deleteIngredient',
     id: ingId
   }, `Item "${ingName}" dihapus!`);
 
-  if (ok) {
-    STATE.ingredients = (STATE.ingredients || []).filter(x => String(x.id) !== String(ingId));
-    openPastryManagerModal('config');
-  }
+  openPastryManagerModal('config');
 };
 
 window.downloadPastryHistoryPdf = function () {
@@ -833,14 +797,12 @@ window.submitEmailAlertSettings = async function () {
     ALERT_EMAIL_4: (document.getElementById('setEmail4')?.value || '').trim()
   };
   closeModal();
-  const ok = await postToBackend({
+  STATE.serverSettings = { ...(STATE.serverSettings || {}), ...payloadSettings };
+  localStorage.setItem('bvg_intel_settings_cache', JSON.stringify(STATE.serverSettings));
+  await postToBackend({
     action: 'saveSettings',
     settings: payloadSettings
   }, 'Pengaturan 4 email alert berhasil disimpan!');
-  if (ok) {
-    STATE.serverSettings = { ...(STATE.serverSettings || {}), ...payloadSettings };
-    localStorage.setItem('bvg_intel_settings_cache', JSON.stringify(STATE.serverSettings));
-  }
 };
 
 // ==================== HOOK KE DASHBOARD HOME & PENGATURAN ====================
