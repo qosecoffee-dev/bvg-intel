@@ -1,6 +1,7 @@
 // ==================== MENU ENGINEERING MATRIX (KASAVANA & SMITH) ====================
-STATE.menuEngCat = 'ALL';
-STATE.menuEngQuad = 'ALL';
+STATE.menuEngCat = STATE.menuEngCat || 'ALL';
+STATE.menuEngQuad = STATE.menuEngQuad || 'ALL';
+STATE.menuEngSearch = STATE.menuEngSearch || '';
 
 const MENU_ENG_MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -104,26 +105,30 @@ function getMenuEngineeringAnalysis() {
     let quadrant = 'DOG';
     let badge = '🐕 DOG';
     let badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
+    let cardAccent = 'border-l-4 border-l-rose-400';
     let actionHint = 'Evaluasi resep, ganti menu baru, atau hapus jika membebani stok.';
 
     if (isHighPop && isHighMargin) {
       quadrant = 'STAR';
       badge = '⭐ STAR';
       badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      cardAccent = 'border-l-4 border-l-emerald-500';
       actionHint = 'Menu andalan! Jaga konsistensi resep & tonjolkan di buku menu.';
     } else if (isHighPop && !isHighMargin) {
       quadrant = 'PLOWHORSE';
       badge = '🐎 PLOWHORSE';
       badgeClass = 'bg-amber-100 text-amber-900 border-amber-200';
+      cardAccent = 'border-l-4 border-l-amber-500';
       actionHint = 'Laris tapi margin tipis. Optimalkan takaran HPP, upsell topping, atau naikkan harga bertahap.';
     } else if (!isHighPop && isHighMargin) {
       quadrant = 'PUZZLE';
       badge = '🧩 PUZZLE';
       badgeClass = 'bg-indigo-100 text-indigo-800 border-indigo-200';
+      cardAccent = 'border-l-4 border-l-indigo-500';
       actionHint = 'Margin tebal tapi kurang laku. Dorong rekomendasi kasir/barista & promo bundling.';
     }
 
-    return { ...item, salesMix, isHighPop, isHighMargin, quadrant, badge, badgeClass, actionHint };
+    return { ...item, salesMix, isHighPop, isHighMargin, quadrant, badge, badgeClass, cardAccent, actionHint };
   });
 
   return { items: analyzed, totalUnits, totalProfitAll, totalRevenueAll, avgCm, popBenchmark };
@@ -159,7 +164,7 @@ function updateMenuEngLiveMetrics() {
     const mixEl = document.getElementById('meMix_' + item.id);
     if (mixEl) mixEl.textContent = `${item.salesMix.toFixed(1)}%`;
     const stdEl = document.getElementById('meStd_' + item.id);
-    if (stdEl) stdEl.textContent = `(std ${popBenchmark.toFixed(0)}%)`;
+    if (stdEl) stdEl.textContent = `std ${popBenchmark.toFixed(0)}%`;
     const profEl = document.getElementById('meProfit_' + item.id);
     if (profEl) profEl.textContent = formatRp(item.totalProfit);
     const hintEl = document.getElementById('meHint_' + item.id);
@@ -170,16 +175,21 @@ function updateMenuEngLiveMetrics() {
 function scheduleMenuEngAutoSave() {
   const statusEl = document.getElementById('meAutoSaveStatus');
   if (statusEl) {
-    statusEl.textContent = '↻ Menyimpan otomatis...';
+    statusEl.textContent = '↻ Menyimpan ke Sheets...';
     statusEl.className = 'text-[10px] font-bold text-amber-700';
   }
   clearTimeout(window._meAutoSaveTimer);
   window._meAutoSaveTimer = setTimeout(async () => {
-    await saveMenuSalesToSheets(true);
+    const ok = await saveMenuSalesToSheets(true);
     const sEl = document.getElementById('meAutoSaveStatus');
     if (sEl) {
-      sEl.textContent = `✓ Tersimpan otomatis (${getMenuEngPeriodLabel()})`;
-      sEl.className = 'text-[10px] font-bold text-emerald-700';
+      if (ok) {
+        sEl.textContent = `✓ Tersimpan otomatis (${getMenuEngPeriodLabel()})`;
+        sEl.className = 'text-[10px] font-bold text-emerald-700';
+      } else {
+        sEl.textContent = '⚠️ Tersimpan lokal (ketuk Sync Sekarang)';
+        sEl.className = 'text-[10px] font-bold text-rose-700';
+      }
     }
   }, 1200);
 }
@@ -193,28 +203,107 @@ function onMenuSalesInput(recipeId, val) {
 async function saveMenuSalesToSheets(silent = false) {
   const pKey = getMenuEngPeriodKey();
   const salesMap = getSavedMenuSalesMap(pKey);
-  const updatedRecipes = STATE.recipes.map((r, idx) => {
+  const updates = STATE.recipes.map((r, idx) => {
     const id = String(r.id || r.ID || ('rcp_' + idx));
-    const qty = salesMap[id] !== undefined ? salesMap[id] : (Number(r.salesQty) || 0);
-    const salesByMonth = { ...(r.salesByMonth || {}), [pKey]: qty };
-    return { ...r, salesQty: qty, salesByMonth };
+    const qty = salesMap[id] !== undefined ? Number(salesMap[id]) || 0 : (Number(r.salesQty) || 0);
+    return { recipeId: id, id: id, salesQty: qty };
   });
-  await postToBackend(
-    { action: 'saveRecipes', recipes: updatedRecipes },
+
+  // Update memori lokal juga agar langsung sinkron
+  STATE.recipes.forEach((r, idx) => {
+    const id = String(r.id || r.ID || ('rcp_' + idx));
+    const qty = salesMap[id] !== undefined ? Number(salesMap[id]) || 0 : (Number(r.salesQty) || 0);
+    r.salesQty = qty;
+    r.salesByMonth = { ...(r.salesByMonth || {}), [pKey]: qty };
+  });
+
+  return await postToBackend(
+    {
+      action: 'saveMenuEngineering',
+      monthKey: pKey,
+      updates: updates
+    },
     silent ? '' : `Data penjualan Menu Eng (${getMenuEngPeriodLabel()}) tersimpan!`,
     silent
   );
 }
 
+function buildMenuEngCardsHtml() {
+  const { items, popBenchmark } = getMenuEngineeringAnalysis();
+  const qSearch = String(STATE.menuEngSearch || '').trim().toLowerCase();
+
+  const visibleItems = items.filter(item => {
+    const matchQuad = STATE.menuEngQuad === 'ALL' || item.quadrant === STATE.menuEngQuad;
+    const matchSearch = !qSearch || item.name.toLowerCase().includes(qSearch) || item.category.toLowerCase().includes(qSearch);
+    return matchQuad && matchSearch;
+  });
+
+  if (visibleItems.length === 0) {
+    return `
+      <div class="bg-white p-6 rounded-2xl text-center border border-stone-200 text-xs text-stone-500">
+        Tidak ada menu yang cocok dengan filter kuadran atau pencarian saat ini.
+      </div>
+    `;
+  }
+
+  return visibleItems.map(item => `
+    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 ${item.cardAccent} space-y-2.5">
+      <div class="flex items-start justify-between gap-2.5">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="meBadge_${escHtml(item.id)}" class="text-[10px] px-2 py-0.5 rounded-full border font-bold ${item.badgeClass}">${item.badge}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600 font-semibold">${escHtml(item.category)}</span>
+          </div>
+          <h3 class="text-sm font-extrabold text-stone-900 mt-1.5 leading-snug">${escHtml(item.name)}</h3>
+          <p class="text-[10px] text-stone-500 mt-0.5">
+            Jual <b>${formatRp(item.sellingPrice)}</b> • HPP <b>${formatRp(item.hpp)}</b>
+          </p>
+        </div>
+
+        <div class="w-24 shrink-0">
+          <label class="block text-[9px] font-extrabold text-amber-800 uppercase text-right mb-0.5">Terjual (Cup)</label>
+          <input type="number" inputmode="numeric" value="${item.salesQty || ''}" placeholder="0"
+            oninput="onMenuSalesInput('${escHtml(item.id)}', this.value)"
+            class="w-full px-2.5 py-2 rounded-xl border-2 border-amber-400 bg-amber-50/50 text-sm font-extrabold text-right text-stone-900 focus:outline-none focus:border-amber-600" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-stone-100 text-[11px]">
+        <div class="p-2 rounded-xl bg-emerald-50/60">
+          <span class="text-emerald-800 block text-[9px] font-bold">Margin / Cup</span>
+          <b class="text-emerald-900">${formatRp(item.cm)}</b>
+        </div>
+        <div class="p-2 rounded-xl bg-stone-50">
+          <span class="text-stone-500 block text-[9px] font-bold">Sales Mix</span>
+          <b id="meMix_${escHtml(item.id)}" class="text-stone-900">${item.salesMix.toFixed(1)}%</b>
+          <span id="meStd_${escHtml(item.id)}" class="block text-[8px] text-stone-400">std ${popBenchmark.toFixed(0)}%</span>
+        </div>
+        <div class="p-2 rounded-xl bg-amber-50/60">
+          <span class="text-amber-900 block text-[9px] font-bold">Total Profit</span>
+          <b id="meProfit_${escHtml(item.id)}" class="text-stone-900">${formatRp(item.totalProfit)}</b>
+        </div>
+      </div>
+
+      <p id="meHint_${escHtml(item.id)}" class="text-[10px] leading-relaxed text-stone-600 bg-stone-50 px-2.5 py-1.5 rounded-xl border border-stone-100">
+        💡 ${item.actionHint}
+      </p>
+    </div>
+  `).join('');
+}
+
+function updateMenuEngCardsOnly() {
+  const box = document.getElementById('menuEngCardsContainer');
+  if (box) box.innerHTML = buildMenuEngCardsHtml();
+}
+
 function renderMenuEngPage(main) {
-  const { items, totalUnits, totalProfitAll, avgCm, popBenchmark } = getMenuEngineeringAnalysis();
+  const { items, totalUnits, totalProfitAll, avgCm } = getMenuEngineeringAnalysis();
   const counts = {
     STAR: items.filter(x => x.quadrant === 'STAR').length,
     PLOWHORSE: items.filter(x => x.quadrant === 'PLOWHORSE').length,
     PUZZLE: items.filter(x => x.quadrant === 'PUZZLE').length,
     DOG: items.filter(x => x.quadrant === 'DOG').length
   };
-  const visibleItems = items.filter(x => STATE.menuEngQuad === 'ALL' || x.quadrant === STATE.menuEngQuad);
   const periodLabel = getMenuEngPeriodLabel();
 
   main.innerHTML = `
@@ -236,11 +325,11 @@ function renderMenuEngPage(main) {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-bold text-stone-900">📈 Menu Engineering Matrix</h2>
-          <p class="text-[11px] text-stone-500">Periode: <b>${periodLabel}</b> • Simpan otomatis aktif</p>
+          <h2 class="text-sm font-extrabold text-stone-900">📈 Menu Engineering Matrix</h2>
+          <p class="text-[11px] text-stone-500">Analisis Kasavana &amp; Smith • <b>${periodLabel}</b></p>
         </div>
         <button onclick="downloadMenuEngPdf()" class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-[11px] font-bold shrink-0 active:scale-95">
-          📄 PDF (${STATE.menuEngMonth}/${STATE.menuEngYear})
+          📄 PDF
         </button>
       </div>
 
@@ -261,11 +350,28 @@ function renderMenuEngPage(main) {
         </select>
       </div>
 
-      <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
-        <span id="meAutoSaveStatus" class="text-[10px] font-bold text-emerald-700">✓ Tersimpan otomatis (${periodLabel})</span>
-        <button onclick="saveMenuSalesToSheets(false)" class="text-[10px] font-bold text-amber-800 underline">Sync Sekarang</button>
+      <!-- Ringkasan KPI -->
+      <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+        <div class="p-2.5 rounded-xl bg-stone-900 text-white">
+          <span class="text-[9px] text-stone-400 block">Total Terjual</span>
+          <b id="meTotalUnits" class="text-xs text-amber-300">${formatNum(totalUnits)} cup</b>
+        </div>
+        <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+          <span class="text-[9px] text-stone-500 block">Std Margin</span>
+          <b id="meAvgCm" class="text-xs text-emerald-700">${formatRp(avgCm)}</b>
+        </div>
+        <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+          <span class="text-[9px] text-stone-500 block">Total Profit</span>
+          <b id="meTotalProfit" class="text-xs text-stone-900">${formatRp(totalProfitAll)}</b>
+        </div>
       </div>
 
+      <div class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+        <span id="meAutoSaveStatus" class="text-[10px] font-bold text-emerald-700">✓ Tersimpan otomatis (${periodLabel})</span>
+        <button onclick="saveMenuSalesToSheets(false)" class="text-[10px] font-extrabold text-amber-800 underline">Sync Sekarang</button>
+      </div>
+
+      <!-- Filter Kategori -->
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         ${['ALL', 'Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal'].map(cat => `
           <button onclick="STATE.menuEngCat='${cat}'; renderCurrentTab();"
@@ -275,45 +381,65 @@ function renderMenuEngPage(main) {
         `).join('')}
       </div>
 
-      <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
-        <div class="p-2 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-[10px] text-stone-400 block">Total Terjual</span>
-          <b id="meTotalUnits">${formatNum(totalUnits)} cup</b>
-        </div>
-        <div class="p-2 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-[10px] text-stone-400 block">Rata-rata Margin</span>
-          <b id="meAvgCm" class="text-emerald-700">${formatRp(avgCm)}</b>
-        </div>
-        <div class="p-2 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-[10px] text-stone-400 block">Total Profit</span>
-          <b id="meTotalProfit" class="text-amber-800">${formatRp(totalProfitAll)}</b>
-        </div>
+      <!-- Cari Menu -->
+      <div class="relative flex items-center">
+        <input id="menuEngSearchInput" type="text" value="${escHtml(STATE.menuEngSearch)}"
+          oninput="STATE.menuEngSearch=this.value; updateMenuEngCardsOnly();"
+          placeholder="Cari nama menu dari ESB POS..."
+          class="w-full pl-3 pr-8 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
+        <button type="button" onclick="STATE.menuEngSearch=''; const el=document.getElementById('menuEngSearchInput'); if(el) el.value=''; updateMenuEngCardsOnly();"
+          class="absolute right-2.5 text-stone-400 text-xs font-bold">✕</button>
       </div>
     </section>
 
-    <!-- 4 Quadrant Filter Cards -->
-    <div class="grid grid-cols-4 gap-1.5 mb-3 text-center">
-      <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'STAR' ? 'ALL' : 'STAR'; renderCurrentTab();"
-        class="p-2 rounded-xl border ${STATE.menuEngQuad === 'STAR' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white border-emerald-200 text-emerald-900'}">
-        <div class="text-xs font-extrabold">⭐ <span id="meCount_STAR">${counts.STAR}</span></div>
-        <div class="text-[10px] font-bold">Star</div>
-      </button>
-      <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PLOWHORSE' ? 'ALL' : 'PLOWHORSE'; renderCurrentTab();"
-        class="p-2 rounded-xl border ${STATE.menuEngQuad === 'PLOWHORSE' ? 'bg-amber-600 text-white border-amber-700' : 'bg-white border-amber-200 text-amber-900'}">
-        <div class="text-xs font-extrabold">🐎 <span id="meCount_PLOWHORSE">${counts.PLOWHORSE}</span></div>
-        <div class="text-[10px] font-bold">Plowhorse</div>
-      </button>
-      <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PUZZLE' ? 'ALL' : 'PUZZLE'; renderCurrentTab();"
-        class="p-2 rounded-xl border ${STATE.menuEngQuad === 'PUZZLE' ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white border-indigo-200 text-indigo-900'}">
-        <div class="text-xs font-extrabold">🧩 <span id="meCount_PUZZLE">${counts.PUZZLE}</span></div>
-        <div class="text-[10px] font-bold">Puzzle</div>
-      </button>
-      <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'DOG' ? 'ALL' : 'DOG'; renderCurrentTab();"
-        class="p-2 rounded-xl border ${STATE.menuEngQuad === 'DOG' ? 'bg-rose-600 text-white border-rose-700' : 'bg-white border-rose-200 text-rose-900'}">
-        <div class="text-xs font-extrabold">🐕 <span id="meCount_DOG">${counts.DOG}</span></div>
-        <div class="text-[10px] font-bold">Dog</div>
-      </button>
-    </div>
+    <!-- Matriks 2x2 Kasavana & Smith (Lega di Layar iPhone) -->
+    <section class="mb-3">
+      <div class="flex items-center justify-between mb-1.5 px-0.5">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">Filter Kuadran Matriks 2×2</span>
+        ${STATE.menuEngQuad !== 'ALL' ? `
+          <button onclick="STATE.menuEngQuad='ALL'; renderCurrentTab();" class="text-[10px] font-bold text-amber-700 underline">
+            Tampilkan Semua (${items.length})
+          </button>
+        ` : `<span class="text-[10px] text-stone-400">Ketuk kotak untuk filter</span>`}
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PLOWHORSE' ? 'ALL' : 'PLOWHORSE'; renderCurrentTab();"
+          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PLOWHORSE' ? 'bg-amber-600 text-white border-amber-700 shadow-sm' : 'bg-white border-amber-200 text-amber-950'}">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold">🐎 Plowhorse</span>
+            <span id="meCount_PLOWHORSE" class="text-sm font-black">${counts.PLOWHORSE}</span>
+          </div>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PLOWHORSE' ? 'text-amber-100' : 'text-stone-500'}">Laris Tinggi • Margin Rendah</p>
+        </button>
+
+        <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'STAR' ? 'ALL' : 'STAR'; renderCurrentTab();"
+          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'STAR' ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-white border-emerald-200 text-emerald-950'}">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold">⭐ Star</span>
+            <span id="meCount_STAR" class="text-sm font-black">${counts.STAR}</span>
+          </div>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'STAR' ? 'text-emerald-100' : 'text-stone-500'}">Laris Tinggi • Margin Tinggi</p>
+        </button>
+
+        <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'DOG' ? 'ALL' : 'DOG'; renderCurrentTab();"
+          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'DOG' ? 'bg-rose-600 text-white border-rose-700 shadow-sm' : 'bg-white border-rose-200 text-rose-950'}">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold">🐕 Dog</span>
+            <span id="meCount_DOG" class="text-sm font-black">${counts.DOG}</span>
+          </div>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'DOG' ? 'text-rose-100' : 'text-stone-500'}">Kurang Laris • Margin Rendah</p>
+        </button>
+
+        <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PUZZLE' ? 'ALL' : 'PUZZLE'; renderCurrentTab();"
+          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PUZZLE' ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-white border-indigo-200 text-indigo-950'}">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold">🧩 Puzzle</span>
+            <span id="meCount_PUZZLE" class="text-sm font-black">${counts.PUZZLE}</span>
+          </div>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PUZZLE' ? 'text-indigo-100' : 'text-stone-500'}">Kurang Laris • Margin Tinggi</p>
+        </button>
+      </div>
+    </section>
 
     ${items.length === 0 ? `
       <div class="bg-white p-8 rounded-2xl text-center border border-stone-200">
@@ -323,48 +449,11 @@ function renderMenuEngPage(main) {
         </button>
       </div>
     ` : `
-      <section class="space-y-2.5 mb-3">
-        ${visibleItems.map(item => `
-          <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span id="meBadge_${escHtml(item.id)}" class="text-[10px] px-2 py-0.5 rounded-full border font-bold ${item.badgeClass}">${item.badge}</span>
-                  <span class="text-[10px] text-stone-400 font-semibold">${escHtml(item.category)}</span>
-                </div>
-                <h3 class="text-sm font-bold text-stone-900 mt-1">${escHtml(item.name)}</h3>
-              </div>
-              <div class="w-24 shrink-0">
-                <label class="block text-[9px] font-bold text-stone-400 uppercase text-right">Terjual (Cup)</label>
-                <input type="number" value="${item.salesQty || ''}" placeholder="0"
-                  oninput="onMenuSalesInput('${escHtml(item.id)}', this.value)"
-                  class="w-full px-2 py-1 rounded-lg border border-amber-400 bg-amber-50/50 text-xs font-extrabold text-right focus:outline-none focus:border-amber-600" />
-              </div>
-            </div>
-
-            <div class="grid grid-cols-3 gap-2 mt-2.5 pt-2 border-t border-stone-100 text-[11px]">
-              <div>
-                <span class="text-stone-400 block text-[10px]">Margin / Cup</span>
-                <b class="text-emerald-700">${formatRp(item.cm)}</b>
-              </div>
-              <div>
-                <span class="text-stone-400 block text-[10px]">Sales Mix</span>
-                <b id="meMix_${escHtml(item.id)}">${item.salesMix.toFixed(1)}%</b> <span id="meStd_${escHtml(item.id)}" class="text-[9px] text-stone-400">(std ${popBenchmark.toFixed(0)}%)</span>
-              </div>
-              <div>
-                <span class="text-stone-400 block text-[10px]">Total Profit</span>
-                <b id="meProfit_${escHtml(item.id)}" class="text-stone-900">${formatRp(item.totalProfit)}</b>
-              </div>
-            </div>
-
-            <p id="meHint_${escHtml(item.id)}" class="mt-2 text-[10px] text-stone-600 bg-stone-50 px-2.5 py-1.5 rounded-lg">
-              💡 ${item.actionHint}
-            </p>
-          </div>
-        `).join('')}
+      <section id="menuEngCardsContainer" class="space-y-2.5 mb-3">
+        ${buildMenuEngCardsHtml()}
       </section>
 
-      <button onclick="saveMenuSalesToSheets(false)" class="w-full py-3 rounded-2xl bg-stone-900 text-white font-bold text-xs shadow-md active:scale-95">
+      <button onclick="saveMenuSalesToSheets(false)" class="w-full py-3 rounded-2xl bg-stone-900 text-white font-extrabold text-xs shadow-md active:scale-95">
         💾 Simpan &amp; Sinkronkan Periode ${periodLabel}
       </button>
     `}
