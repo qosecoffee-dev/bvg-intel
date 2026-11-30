@@ -612,37 +612,79 @@ function getCurrentStock(ingId) {
   return mMap[ingId] ? mMap[ingId].totalCl : 0;
 }
 
+function parseRecipeCompositionText(text) {
+  const str = String(text || '').trim();
+  if (!str) return [];
+  // Pisahkan koma di luar tanda kurung agar nama bahan dengan koma tetap aman
+  const parts = str.split(/,(?![^()]*\))/).map(s => s.trim()).filter(Boolean);
+  return parts.map(part => {
+    // Cocokkan pola akhir seperti "(20 gram)" atau "(150 ml)"
+    const m = part.match(/^(.*?)\s*\(\s*(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)\s*\)\s*$/);
+    const rawName = m ? m[1].trim() : part;
+    const qty = m ? (Number(m[2].replace(',', '.')) || 0) : 0;
+    const unit = m ? m[3].trim() : 'gram';
+    const master = STATE.ingredients.find(x => String(x.name || '').trim().toLowerCase() === rawName.toLowerCase());
+    return {
+      ingId: master ? String(master.id) : '',
+      name: master ? master.name : rawName,
+      unit: master ? master.unit : unit,
+      qty,
+      unitCost: master ? getIngUnitCost(master) : 0
+    };
+  });
+}
+
 function normalizeRecipe(raw, idx = 0) {
   let items = [];
-  try {
-    items = typeof raw.ingredients === 'string' ? JSON.parse(raw.ingredients || '[]') : (raw.ingredients || []);
-  } catch (e) {
-    items = [];
+  const rawIng = raw.ingredients !== undefined ? raw.ingredients : raw['Komposisi Bahan'];
+
+  if (Array.isArray(rawIng)) {
+    items = rawIng;
+  } else if (typeof rawIng === 'string' && rawIng.trim()) {
+    const trimmed = rawIng.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        items = JSON.parse(trimmed);
+      } catch (e) {
+        items = [];
+      }
+    } else {
+      items = parseRecipeCompositionText(trimmed);
+    }
   }
+
   items = items.map(it => {
-    const master = STATE.ingredients.find(x => String(x.id) === String(it.ingId));
+    const master = STATE.ingredients.find(x =>
+      (it.ingId && String(x.id).trim() === String(it.ingId).trim()) ||
+      (it.name && String(x.name || '').trim().toLowerCase() === String(it.name).trim().toLowerCase())
+    );
     const unitCost = master ? getIngUnitCost(master) : (Number(it.unitCost) || 0);
     return {
-      ingId: String(it.ingId || ''),
+      ingId: master ? String(master.id) : String(it.ingId || ''),
       name: master ? master.name : String(it.name || 'Bahan'),
       unit: master ? master.unit : String(it.unit || 'gram'),
       qty: Number(it.qty) || 0,
       unitCost
     };
   });
-  const hpp = items.reduce((sum, it) => sum + (it.qty * it.unitCost), 0);
-  const sellingPrice = Number(raw.sellingPrice) || 0;
-  const margin = sellingPrice > 0 ? (((sellingPrice - hpp) / sellingPrice) * 100) : 0;
+
+  const calcHpp = items.reduce((sum, it) => sum + (it.qty * it.unitCost), 0);
+  const sheetHpp = Number(raw.hpp ?? raw['HPP'] ?? 0) || 0;
+  // Gunakan hasil kalkulasi jika > 0, jika 0 tetap pakai HPP asli dari Google Sheets
+  const hpp = calcHpp > 0 ? calcHpp : sheetHpp;
+
+  const sellingPrice = Number(raw.sellingPrice ?? raw['Harga Jual'] ?? 0) || 0;
+  const margin = sellingPrice > 0 ? (((sellingPrice - hpp) / sellingPrice) * 100) : (Number(raw.margin) || 0);
 
   return {
-    id: String(raw.id || ('rcp_' + idx)),
-    name: String(raw.name || 'Menu'),
-    category: String(raw.category || 'Signature'),
+    id: String(raw.id || raw.ID || ('rcp_' + idx)),
+    name: String(raw.name || raw['Nama Menu'] || 'Menu'),
+    category: String(raw.category || raw['Kategori'] || 'Signature'),
     sellingPrice,
     items,
     hpp,
     margin,
-    notes: String(raw.notes || ''),
+    notes: String(raw.notes || raw['Catatan / SOP'] || ''),
     salesQty: Number(raw.salesQty) || 0,
     salesByMonth: raw.salesByMonth || {}
   };
