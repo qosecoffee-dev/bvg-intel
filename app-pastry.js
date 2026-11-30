@@ -7,7 +7,7 @@ if (typeof SUB_CATEGORIES !== 'undefined' && Array.isArray(SUB_CATEGORIES)) {
 
 STATE.pastryDisplay = STATE.pastryDisplay || JSON.parse(localStorage.getItem('bvg_intel_pastry_cache') || '[]');
 STATE.serverSettings = STATE.serverSettings || JSON.parse(localStorage.getItem('bvg_intel_settings_cache') || '{}');
-STATE.pastryFilter = STATE.pastryFilter || 'ACTIVE';
+STATE.pastryStatusFilter = STATE.pastryStatusFilter || 'ALL';
 
 // Tangkap otomatis data pastryDisplay & settings setiap kali syncAllData() berjalan
 (function interceptGasSync() {
@@ -65,10 +65,17 @@ function getNowWibInputStr() {
 
 function evaluatePastryBatch(batch) {
   const now = Date.now();
+  const startDt = parseWibLocal(batch.startedAt);
   const expDt = parseWibLocal(batch.expiresAt);
   const yelDt = parseWibLocal(batch.yellowAt);
+
   const expMs = expDt ? expDt.getTime() : now + 86400000;
   const yelMs = yelDt ? yelDt.getTime() : expMs;
+  const startMs = startDt ? startDt.getTime() : (expMs - 86400000);
+
+  const totalSpan = Math.max(1, expMs - startMs);
+  const elapsed = Math.max(0, Math.min(totalSpan, now - startMs));
+  const lifePct = Math.max(5, Math.min(100, Math.round(((totalSpan - elapsed) / totalSpan) * 100)));
 
   const diffMs = expMs - now;
   const absHours = Math.max(1, Math.round(Math.abs(diffMs) / 3600000));
@@ -80,9 +87,11 @@ function evaluatePastryBatch(batch) {
     return {
       level: 'RED',
       priority: 1,
+      lifePct: 100,
+      barClass: 'bg-rose-600',
       badge: '🔴 EXPIRED • WAJIB TARIK',
       badgeClass: 'bg-rose-100 text-rose-800 border-rose-300',
-      cardClass: 'bg-rose-50/70 border-rose-300',
+      cardClass: 'bg-rose-50/75 border-rose-300',
       hintText: `Lewat batas ${timeText} lalu (${batch.expiresAt}). Segera cek fisik & tarik ke Waste!`
     };
   }
@@ -90,6 +99,8 @@ function evaluatePastryBatch(batch) {
     return {
       level: 'YELLOW',
       priority: 2,
+      lifePct,
+      barClass: 'bg-amber-500',
       badge: '🟡 PROMO B1G1',
       badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
       cardClass: 'bg-amber-50/70 border-amber-300',
@@ -99,9 +110,11 @@ function evaluatePastryBatch(batch) {
   return {
     level: 'GREEN',
     priority: 3,
+    lifePct,
+    barClass: 'bg-emerald-500',
     badge: '🟢 FRESH DISPLAY',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    cardClass: 'bg-white border-stone-200',
+    cardClass: 'bg-white border-stone-200/90',
     hintText: `Aman • Sisa waktu ±${timeText} (Batas: ${batch.expiresAt})`
   };
 }
@@ -113,6 +126,18 @@ function getPastryItemsMaster() {
     return cat.includes('pastry') || cat.includes('bakery') || Number(ing.maxDisplay || 0) > 0;
   });
 }
+
+window.setPastryStatusFilter = function (lvl) {
+  STATE.pastryStatusFilter = (STATE.pastryStatusFilter === lvl && lvl !== 'ALL') ? 'ALL' : lvl;
+  const host = document.getElementById('homePastrySection');
+  if (host) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = buildHomePastrySectionHtml();
+    host.replaceWith(tmp.firstElementChild);
+  } else if (typeof renderCurrentTab === 'function') {
+    renderCurrentTab();
+  }
+};
 
 function buildHomePastrySectionHtml() {
   const allBatches = Array.isArray(STATE.pastryDisplay) ? STATE.pastryDisplay : [];
@@ -126,41 +151,63 @@ function buildHomePastrySectionHtml() {
   const grnCount = activeBatches.filter(b => b.eval.level === 'GREEN').length;
   const totalPcs = activeBatches.reduce((s, b) => s + (Number(b.qtyRemaining) || 0), 0);
 
+  const activeFilter = STATE.pastryStatusFilter || 'ALL';
+  const displayedBatches = activeFilter === 'ALL'
+    ? activeBatches
+    : activeBatches.filter(b => b.eval.level === activeFilter);
+
   return `
-    <section id="homePastrySection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
+    <section id="homePastrySection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-extrabold text-stone-900">🥐 Pastry &amp; Cake Display</h2>
-          <p class="text-[11px] text-stone-500">Pantauan umur display, promo B1G1 &amp; tarik Waste</p>
+          <p class="text-[10px] text-stone-500">Pantauan umur display, promo B1G1 &amp; tarik Waste</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="openPastryManagerModal('history')" class="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-[11px] font-bold active:scale-95">
+          <button type="button" onclick="openPastryManagerModal('history')"
+            class="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-[11px] font-bold active:scale-95">
             📋 Riwayat
           </button>
-          <button type="button" onclick="openAddPastryBatchModal()" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shadow-sm active:scale-95">
+          <button type="button" onclick="openAddPastryBatchModal()"
+            class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shadow-sm active:scale-95">
             + Display
           </button>
         </div>
       </div>
 
-      <!-- Ringkasan Status Display -->
+      <!-- Ringkasan Status Display (Sekaligus Tombol Filter Cepat) -->
       <div class="grid grid-cols-4 gap-1.5 text-center">
-        <div class="p-2 rounded-xl bg-rose-50 border border-rose-200">
-          <div class="text-xs font-extrabold text-rose-700">🔴 ${redCount}</div>
-          <div class="text-[9px] font-bold text-rose-900">Expired</div>
-        </div>
-        <div class="p-2 rounded-xl bg-amber-50 border border-amber-200">
-          <div class="text-xs font-extrabold text-amber-800">🟡 ${yelCount}</div>
-          <div class="text-[9px] font-bold text-amber-950">Promo B1G1</div>
-        </div>
-        <div class="p-2 rounded-xl bg-emerald-50 border border-emerald-200">
-          <div class="text-xs font-extrabold text-emerald-700">🟢 ${grnCount}</div>
-          <div class="text-[9px] font-bold text-emerald-900">Aman</div>
-        </div>
-        <div class="p-2 rounded-xl bg-stone-100 border border-stone-200">
-          <div class="text-xs font-extrabold text-stone-900">${formatNum(totalPcs)} pcs</div>
-          <div class="text-[9px] font-bold text-stone-600">Di Etalase</div>
-        </div>
+        <button type="button" onclick="setPastryStatusFilter('RED')"
+          class="p-2 rounded-xl border transition active:scale-95 ${
+            activeFilter === 'RED' ? 'bg-rose-600 text-white border-rose-600 shadow-xs' : 'bg-rose-50/90 border-rose-200'
+          }">
+          <div class="text-xs font-extrabold ${activeFilter === 'RED' ? 'text-white' : 'text-rose-700'}">🔴 ${redCount}</div>
+          <div class="text-[9px] font-bold ${activeFilter === 'RED' ? 'text-rose-100' : 'text-rose-900'}">Expired</div>
+        </button>
+
+        <button type="button" onclick="setPastryStatusFilter('YELLOW')"
+          class="p-2 rounded-xl border transition active:scale-95 ${
+            activeFilter === 'YELLOW' ? 'bg-amber-600 text-white border-amber-600 shadow-xs' : 'bg-amber-50/90 border-amber-200'
+          }">
+          <div class="text-xs font-extrabold ${activeFilter === 'YELLOW' ? 'text-white' : 'text-amber-800'}">🟡 ${yelCount}</div>
+          <div class="text-[9px] font-bold ${activeFilter === 'YELLOW' ? 'text-amber-100' : 'text-amber-950'}">Promo B1G1</div>
+        </button>
+
+        <button type="button" onclick="setPastryStatusFilter('GREEN')"
+          class="p-2 rounded-xl border transition active:scale-95 ${
+            activeFilter === 'GREEN' ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-emerald-50/90 border-emerald-200'
+          }">
+          <div class="text-xs font-extrabold ${activeFilter === 'GREEN' ? 'text-white' : 'text-emerald-700'}">🟢 ${grnCount}</div>
+          <div class="text-[9px] font-bold ${activeFilter === 'GREEN' ? 'text-emerald-100' : 'text-emerald-900'}">Aman</div>
+        </button>
+
+        <button type="button" onclick="setPastryStatusFilter('ALL')"
+          class="p-2 rounded-xl border transition active:scale-95 ${
+            activeFilter === 'ALL' ? 'bg-stone-900 text-white border-stone-900 shadow-xs' : 'bg-stone-100 border-stone-200'
+          }">
+          <div class="text-xs font-extrabold ${activeFilter === 'ALL' ? 'text-white' : 'text-stone-900'}">${formatNum(totalPcs)} pcs</div>
+          <div class="text-[9px] font-bold ${activeFilter === 'ALL' ? 'text-stone-300' : 'text-stone-600'}">Semua</div>
+        </button>
       </div>
 
       ${activeBatches.length === 0 ? `
@@ -171,21 +218,28 @@ function buildHomePastrySectionHtml() {
               + Catat Pastry Keluar Display
             </button>
             <button type="button" onclick="openPastryManagerModal('config')" class="px-3 py-1.5 rounded-xl bg-stone-200 text-stone-800 text-[11px] font-bold active:scale-95">
-              ⚙️ Atur Durasi Item
+              ⚙️ Atur Durasi
             </button>
           </div>
         </div>
+      ` : displayedBatches.length === 0 ? `
+        <div class="p-3.5 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center space-y-1.5">
+          <p class="text-xs text-stone-500">Tidak ada batch pada filter status ini.</p>
+          <button type="button" onclick="setPastryStatusFilter('ALL')" class="px-3 py-1 rounded-lg bg-stone-900 text-white text-[10px] font-bold">
+            Tampilkan Semua (${activeBatches.length})
+          </button>
+        </div>
       ` : `
         <div class="space-y-2">
-          ${activeBatches.map(b => `
+          ${displayedBatches.map(b => `
             <div class="p-3 rounded-xl border ${b.eval.cardClass} space-y-2">
               <div class="flex items-start justify-between gap-2">
-                <div>
+                <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-[10px] px-2 py-0.5 rounded-full border font-extrabold ${b.eval.badgeClass}">${b.eval.badge}</span>
                     <span class="text-[10px] text-stone-500 font-semibold">👤 ${escHtml(b.picInput || '-')}</span>
                   </div>
-                  <h3 class="text-xs font-extrabold text-stone-900 mt-1">${escHtml(b.ingName)}</h3>
+                  <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(b.ingName)}</h3>
                 </div>
                 <div class="text-right shrink-0">
                   <span class="text-sm font-extrabold text-stone-900">${formatNum(b.qtyRemaining)}</span>
@@ -193,15 +247,20 @@ function buildHomePastrySectionHtml() {
                 </div>
               </div>
 
+              <!-- Progress bar sisa umur display -->
+              <div class="w-full h-1.5 rounded-full bg-stone-200/80 overflow-hidden">
+                <div class="h-full rounded-full ${b.eval.barClass}" style="width: ${b.eval.lifePct}%"></div>
+              </div>
+
               <p class="text-[11px] font-medium ${b.eval.level === 'RED' ? 'text-rose-800' : (b.eval.level === 'YELLOW' ? 'text-amber-900' : 'text-stone-600')}">
                 ${escHtml(b.eval.hintText)}
               </p>
 
-              ${b.notes ? `<p class="text-[10px] text-stone-500 italic">Catatan: ${escHtml(b.notes)}</p>` : ''}
+              ${b.notes ? `<p class="text-[10px] text-stone-500 italic bg-white/60 px-2 py-1 rounded-lg">Catatan: ${escHtml(b.notes)}</p>` : ''}
 
               <div class="grid grid-cols-4 gap-1 pt-1 border-t border-stone-200/70">
                 <button type="button" onclick="openUpdatePastryModal('${escHtml(b.batchId)}', 'PARTIAL')"
-                  class="py-1.5 px-1 rounded-lg bg-stone-100 text-stone-800 text-[10px] font-bold active:scale-95">
+                  class="py-1.5 px-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-[10px] font-bold active:scale-95">
                   - Terjual
                 </button>
                 <button type="button" onclick="openUpdatePastryModal('${escHtml(b.batchId)}', 'SOLD')"
@@ -222,11 +281,11 @@ function buildHomePastrySectionHtml() {
         </div>
       `}
 
-      <div class="flex items-center justify-between pt-1 border-t border-stone-100 text-[10px]">
-        <button type="button" onclick="openPastryManagerModal('config')" class="font-bold text-amber-800 underline">
-          ⚙️ Atur Durasi Display &amp; Item Pastry
+      <div class="flex items-center justify-between pt-1.5 border-t border-stone-100 text-[10px]">
+        <button type="button" onclick="openPastryManagerModal('config')" class="font-bold text-amber-800 hover:underline">
+          ⚙️ Atur Durasi &amp; Item Pastry
         </button>
-        <button type="button" onclick="openEmailAlertSettingsModal()" class="font-bold text-stone-600 underline">
+        <button type="button" onclick="openEmailAlertSettingsModal()" class="font-bold text-stone-600 hover:underline">
           📧 Email Alert (10.00 WIB)
         </button>
       </div>
@@ -276,8 +335,8 @@ function buildPastrySearchResultsHtml(queryText = '', selectedId = '') {
             ? 'bg-amber-50 border-amber-500 text-amber-950 font-extrabold'
             : 'bg-white border-stone-200 hover:bg-stone-50 text-stone-800'
         }">
-        <div>
-          <div class="text-xs font-bold">${isSel ? '✓ ' : ''}${escHtml(it.name)}</div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold truncate">${isSel ? '✓ ' : ''}${escHtml(it.name)}</div>
           <div class="text-[10px] text-stone-500">Max ${maxD} ${escHtml(uD)} • Promo B1G1 (-${yL} ${escHtml(uD)})</div>
         </div>
         <span class="text-[10px] px-2 py-0.5 rounded-full ${isSel ? 'bg-amber-600 text-white' : 'bg-stone-100 text-stone-600'} font-bold shrink-0">
@@ -338,6 +397,14 @@ window.selectPastrySearchItem = function (ingId) {
   if (qtyEl) qtyEl.focus();
 };
 
+window.stepPastryQtyInput = function (delta) {
+  const el = document.getElementById('pstQtyInput');
+  if (!el) return;
+  const cur = Number(el.value) || 0;
+  const next = Math.max(1, cur + delta);
+  el.value = next;
+};
+
 // ==================== MODAL: TAMBAH BATCH PASTRY KE DISPLAY ====================
 window.openAddPastryBatchModal = function () {
   try {
@@ -379,8 +446,14 @@ window.openAddPastryBatchModal = function () {
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-xs font-bold text-stone-700 mb-1">Jumlah Keluar (pcs)</label>
-            <input id="pstQtyInput" type="number" inputmode="numeric" placeholder="Contoh: 6"
-              class="w-full px-3 py-2 rounded-xl border border-amber-400 text-xs font-extrabold focus:outline-none" />
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="stepPastryQtyInput(-1)"
+                class="w-8 h-9 rounded-xl bg-stone-100 text-stone-800 font-extrabold text-sm shrink-0 active:bg-stone-200">-</button>
+              <input id="pstQtyInput" type="number" inputmode="numeric" placeholder="6"
+                class="w-full px-2 py-2 rounded-xl border border-amber-400 text-xs font-extrabold text-center focus:outline-none" />
+              <button type="button" onclick="stepPastryQtyInput(1)"
+                class="w-8 h-9 rounded-xl bg-amber-100 text-amber-900 font-extrabold text-sm shrink-0 active:bg-amber-200">+</button>
+            </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-stone-700 mb-1">Waktu Mulai Display</label>
@@ -398,7 +471,7 @@ window.openAddPastryBatchModal = function () {
         ${renderPicPinBoxHtml('pstAddAuth', 'PIC Pengeluar Display')}
 
         <button id="btnSubmitAddPastry" type="button" onclick="submitAddPastryBatch()"
-          class="w-full py-3 rounded-xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
+          class="w-full py-3 rounded-2xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
           💾 Catat ke Display Sekarang
         </button>
       </div>
@@ -488,7 +561,7 @@ window.openUpdatePastryModal = function (batchId, mode) {
       ${renderPicPinBoxHtml('pstUpdAuth', 'PIC Konfirmasi Update')}
 
       <button id="btnSubmitUpdPastry" type="button" onclick="submitUpdatePastryBatch('${escHtml(batch.batchId)}', '${mode}')"
-        class="w-full py-3 rounded-xl ${btnColors[mode] || 'bg-stone-900'} text-white font-extrabold text-xs shadow-md active:scale-95">
+        class="w-full py-3 rounded-2xl ${btnColors[mode] || 'bg-stone-900'} text-white font-extrabold text-xs shadow-md active:scale-95">
         💾 Simpan Update Status
       </button>
     </div>
@@ -754,34 +827,34 @@ window.openEmailAlertSettingsModal = function () {
         Setiap pukul <b>10.00 WIB</b>, sistem mengirim 1 email gabungan berisi daftar <b>Pastry B1G1 / Expired</b> dan <b>Par Stock kritis</b> ke maksimal 4 email berikut (tidak mengirim jika semua aman).
       </p>
 
-      <label class="flex items-center gap-2 text-xs font-bold text-stone-800">
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs font-bold text-stone-900">
         <input id="setAlertEnabled" type="checkbox" ${enabled ? 'checked' : ''} class="w-4 h-4 accent-amber-600" />
         Aktifkan Notifikasi Email Pagi (10.00 WIB)
       </label>
 
       <div>
-        <label class="block text-[11px] font-bold text-stone-700 mb-1">Email Penerima 1 (Head Bar / Utama)</label>
+        <label class="block text-[11px] font-bold text-stone-700 mb-1">1. Email Utama (Head Bar)</label>
         <input id="setEmail1" type="email" value="${escHtml(s.ALERT_EMAIL_1 || 'qosecoffeeinventory@gmail.com')}"
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <div>
-        <label class="block text-[11px] font-bold text-stone-700 mb-1">Email Penerima 2 (SPV / Manager)</label>
+        <label class="block text-[11px] font-bold text-stone-700 mb-1">2. Email SPV / Manager</label>
         <input id="setEmail2" type="email" value="${escHtml(s.ALERT_EMAIL_2 || '')}" placeholder="opsional@gmail.com"
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <div>
-        <label class="block text-[11px] font-bold text-stone-700 mb-1">Email Penerima 3 (Owner / Manajemen)</label>
+        <label class="block text-[11px] font-bold text-stone-700 mb-1">3. Email Owner / Manajemen</label>
         <input id="setEmail3" type="email" value="${escHtml(s.ALERT_EMAIL_3 || '')}" placeholder="opsional@gmail.com"
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <div>
-        <label class="block text-[11px] font-bold text-stone-700 mb-1">Email Penerima 4 (Cadangan / Outlet)</label>
+        <label class="block text-[11px] font-bold text-stone-700 mb-1">4. Email Cadangan / Outlet</label>
         <input id="setEmail4" type="email" value="${escHtml(s.ALERT_EMAIL_4 || '')}" placeholder="opsional@gmail.com"
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
 
       <button type="button" onclick="submitEmailAlertSettings()"
-        class="w-full py-3 rounded-xl bg-stone-900 text-white font-extrabold text-xs active:scale-95">
+        class="w-full py-3 rounded-2xl bg-stone-900 text-white font-extrabold text-xs shadow-md active:scale-95">
         💾 Simpan 4 Penerima Email Alert
       </button>
     </div>
