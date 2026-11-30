@@ -19,12 +19,12 @@ function quickOrderFromAlert(ingId) {
 }
 
 function buildPoListHtml() {
-  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate) === STATE.poDate);
+  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate).slice(0, 10) === STATE.poDate);
   if (dailyOrders.length === 0) {
     return `
-      <div class="bg-white p-8 rounded-2xl text-center border border-stone-200">
-        <p class="text-xs font-semibold text-stone-500">Belum ada Purchasing Order pada tanggal ${STATE.poDate}.</p>
-        <button onclick="openPurchaseOrderModal()" class="mt-2.5 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold">
+      <div class="bg-white p-7 rounded-2xl text-center border border-dashed border-stone-200 space-y-2.5">
+        <p class="text-xs font-semibold text-stone-500">Belum ada Purchasing Order pada tanggal <b>${escHtml(STATE.poDate)}</b>.</p>
+        <button onclick="openPurchaseOrderModal()" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-sm active:scale-95">
           + Buat Order Pertama
         </button>
       </div>
@@ -42,7 +42,7 @@ function buildPoListHtml() {
 
   if (filteredOrders.length === 0) {
     return `
-      <div class="bg-white p-6 rounded-2xl text-center border border-stone-200 space-y-2">
+      <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-200 space-y-2">
         <p class="text-xs text-stone-500">Tidak ada item PO yang cocok dengan pencarian "<b>${escHtml(STATE.poSearch)}</b>".</p>
         <button type="button" onclick="STATE.poSearch=''; const el=document.getElementById('poSearchInput'); if(el) el.value=''; updatePoListOnly();"
           class="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-[11px] font-bold">
@@ -52,36 +52,45 @@ function buildPoListHtml() {
     `;
   }
 
-  return filteredOrders.map(po => `
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200">
+  return filteredOrders.map((po, idx) => `
+    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 space-y-2.5">
       <div class="flex items-start justify-between gap-2">
-        <div>
+        <div class="min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">${escHtml(po.subCategory || 'Bahan Bar')}</span>
+            <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-md bg-amber-100/90 text-amber-900 font-bold">${escHtml(po.subCategory || 'Bahan Bar')}</span>
             ${po.picName ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 font-semibold">👤 ${escHtml(po.picName)}</span>` : ''}
           </div>
-          <h3 class="text-xs font-bold text-stone-900 mt-1">${escHtml(po.ingName)}</h3>
+          <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(po.ingName)}</h3>
         </div>
         <div class="flex gap-1 shrink-0">
-          <button onclick='openPurchaseOrderModal(${JSON.stringify(po).replace(/'/g, "&#39;")})' class="w-7 h-7 rounded-lg bg-stone-100 text-xs">✏️</button>
-          <button onclick="deletePoAction('${escHtml(po.poId)}')" class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 text-xs">🗑️</button>
+          <button onclick='openPurchaseOrderModal(${JSON.stringify(po).replace(/'/g, "&#39;")})' title="Edit PO"
+            class="w-7 h-7 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs flex items-center justify-center active:scale-95">✏️</button>
+          <button onclick="deletePoAction('${escHtml(po.poId)}')" title="Hapus PO"
+            class="w-7 h-7 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs flex items-center justify-center active:scale-95">🗑️</button>
         </div>
       </div>
-      <div class="grid grid-cols-3 gap-2 mt-2.5 pt-2 border-t border-stone-100 text-[11px]">
-        <div>
-          <span class="text-stone-400 block text-[10px]">Sisa Stock</span>
-          <b>${formatNum(po.sisaStock)} ${escHtml(po.unit)}</b>
+
+      <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-stone-100 text-[11px]">
+        <div class="px-2 py-1.5 rounded-xl bg-stone-50">
+          <span class="text-stone-400 block text-[9px] font-semibold uppercase">Sisa Stock</span>
+          <b class="text-stone-800">${formatNum(po.sisaStock)} <span class="font-normal text-stone-500">${escHtml(po.unit)}</span></b>
         </div>
-        <div>
-          <span class="text-stone-400 block text-[10px]">Jumlah Order</span>
-          <b class="text-amber-700">${formatNum(po.qtyOrder)} ${escHtml(po.unit)}</b>
+        <div class="px-2 py-1.5 rounded-xl bg-amber-50/80 border border-amber-200/70">
+          <span class="text-amber-800 block text-[9px] font-bold uppercase">Jumlah Order</span>
+          <b class="text-amber-900">${formatNum(po.qtyOrder)} <span class="font-semibold">${escHtml(po.unit)}</span></b>
         </div>
-        <div>
-          <span class="text-stone-400 block text-[10px]">Tgl Dibutuhkan</span>
-          <b>${escHtml(po.neededDate || '-')}</b>
+        <div class="px-2 py-1.5 rounded-xl bg-stone-50">
+          <span class="text-stone-400 block text-[9px] font-semibold uppercase">Dibutuhkan</span>
+          <b class="text-stone-800">${escHtml(po.neededDate || '-')}</b>
         </div>
       </div>
-      ${po.notes ? `<p class="mt-2 text-[11px] text-stone-600 bg-stone-50 px-2.5 py-1.5 rounded-lg">Ket: ${escHtml(po.notes)}</p>` : ''}
+
+      ${po.notes ? `
+        <div class="text-[11px] text-stone-600 bg-stone-50/90 border border-stone-100 px-2.5 py-1.5 rounded-xl">
+          <span class="font-bold text-stone-700">Ket:</span> ${escHtml(po.notes)}
+        </div>
+      ` : ''}
     </div>
   `).join('');
 }
@@ -92,10 +101,11 @@ function updatePoListOnly() {
 }
 
 function buildVendorListHtml() {
-  const q = STATE.vendorSearch.trim().toLowerCase();
+  const q = String(STATE.vendorSearch || '').trim().toLowerCase();
   const filteredVendors = STATE.vendors.filter(v => {
     return !q ||
       String(v.ingName || '').toLowerCase().includes(q) ||
+      String(v.subCategory || '').toLowerCase().includes(q) ||
       String(v.supplier1 || '').toLowerCase().includes(q) ||
       String(v.supplier2 || '').toLowerCase().includes(q) ||
       String(v.supplier3 || '').toLowerCase().includes(q);
@@ -103,30 +113,42 @@ function buildVendorListHtml() {
 
   if (filteredVendors.length === 0) {
     return `
-      <div class="bg-white p-8 rounded-2xl text-center border border-stone-200 text-xs text-stone-500">
-        Belum ada data supplier ditemukan. Ketuk <b>+ Supplier</b> untuk menambahkan.
+      <div class="bg-white p-7 rounded-2xl text-center border border-dashed border-stone-200 space-y-2">
+        <p class="text-xs text-stone-500">Belum ada data supplier ditemukan. Ketuk <b>+ Supplier</b> untuk menambahkan.</p>
       </div>
     `;
   }
 
   return filteredVendors.map(v => `
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200">
-      <div class="flex items-start justify-between gap-2 mb-2">
-        <div>
-          <p class="text-xs font-bold text-stone-900">${escHtml(v.ingName)}</p>
-          <p class="text-[10px] text-stone-400">${escHtml(v.subCategory || '')}</p>
+    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 space-y-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(v.subCategory || 'Bahan Bar')}</span>
+          <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(v.ingName)}</h3>
         </div>
-        <div class="flex gap-1">
-          <button onclick='openAddVendorModal(${JSON.stringify(v).replace(/'/g, "&#39;")})' class="w-7 h-7 rounded-lg bg-stone-100 text-xs">✏️</button>
-          <button onclick="deleteVendorAction('${escHtml(v.vendorId)}')" class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 text-xs">🗑️</button>
+        <div class="flex gap-1 shrink-0">
+          <button onclick='openAddVendorModal(${JSON.stringify(v).replace(/'/g, "&#39;")})' title="Edit Supplier"
+            class="w-7 h-7 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs flex items-center justify-center active:scale-95">✏️</button>
+          <button onclick="deleteVendorAction('${escHtml(v.vendorId)}')" title="Hapus Supplier"
+            class="w-7 h-7 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs flex items-center justify-center active:scale-95">🗑️</button>
         </div>
       </div>
-      <div class="space-y-1 text-[11px]">
-        <div class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950">
-          <b>Supplier 1:</b> ${escHtml(v.supplier1 || '-')}
+
+      <div class="space-y-1.5 text-[11px]">
+        <div class="px-2.5 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-emerald-950 flex items-center justify-between gap-2">
+          <span class="truncate"><b>Supplier 1:</b> ${escHtml(v.supplier1 || '-')}</span>
+          <span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold shrink-0">UTAMA</span>
         </div>
-        ${v.supplier2 ? `<div class="px-2.5 py-1.5 rounded-lg bg-stone-50 border border-stone-200"><b>Supplier 2:</b> ${escHtml(v.supplier2)}</div>` : ''}
-        ${v.supplier3 ? `<div class="px-2.5 py-1.5 rounded-lg bg-stone-50 border border-stone-200"><b>Supplier 3:</b> ${escHtml(v.supplier3)}</div>` : ''}
+        ${v.supplier2 ? `
+          <div class="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 text-stone-700">
+            <b>Supplier 2:</b> ${escHtml(v.supplier2)}
+          </div>
+        ` : ''}
+        ${v.supplier3 ? `
+          <div class="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 text-stone-700">
+            <b>Supplier 3:</b> ${escHtml(v.supplier3)}
+          </div>
+        ` : ''}
       </div>
     </div>
   `).join('');
@@ -138,86 +160,99 @@ function updateVendorListOnly() {
 }
 
 function renderPoVendorTab(main) {
-  const isPo = STATE.poSubTab === 'po';
+  const isPo = STATE.poSubTab !== 'vendor';
   const [yStr, mStr, dStr] = STATE.poDate.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate) === STATE.poDate);
+  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate).slice(0, 10) === STATE.poDate);
 
   main.innerHTML = `
-    <div class="grid grid-cols-2 gap-1.5 p-1 bg-stone-200 rounded-xl mb-3">
+    <div class="grid grid-cols-2 gap-1.5 p-1 bg-stone-200/90 rounded-xl mb-3">
       <button onclick="STATE.poSubTab='po'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold ${isPo ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">
+        class="py-2 rounded-lg text-xs font-bold transition ${isPo ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">
         🛒 Purchasing Order (${dailyOrders.length})
       </button>
       <button onclick="STATE.poSubTab='vendor'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold ${!isPo ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">
-        🚚 Vendor Directory (${STATE.vendors.length})
+        class="py-2 rounded-lg text-xs font-bold transition ${!isPo ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">
+        🚚 Vendor (${STATE.vendors.length})
       </button>
     </div>
 
     ${isPo ? `
-      <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
+      <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-bold text-stone-900">Purchasing Order Bar</h2>
-            <p class="text-[11px] text-stone-500">Order tercatat dengan verifikasi PIC &amp; PIN</p>
+            <h2 class="text-sm font-extrabold text-stone-900">Purchasing Order Bar</h2>
+            <p class="text-[10px] text-stone-500">Order tercatat dengan verifikasi PIC &amp; PIN</p>
           </div>
-          <button onclick="openPurchaseOrderModal()" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0 active:scale-95">
-            + Order Bahan Baku Bar
+          <button onclick="openPurchaseOrderModal()"
+            class="px-3 py-2 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0 shadow-sm active:scale-95">
+            + Buat PO
           </button>
         </div>
 
         <div class="grid grid-cols-3 gap-1.5">
-          <select onchange="setPoDateParts('${yStr}', '${mStr}', this.value)" class="px-2 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
+          <select onchange="setPoDateParts('${yStr}', '${mStr}', this.value)"
+            class="px-2 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-xs font-bold">
             ${Array.from({ length: 31 }, (_, i) => i + 1).map(d => {
               const val = String(d).padStart(2, '0');
               return `<option value="${val}" ${val === dStr ? 'selected' : ''}>Tgl ${d}</option>`;
             }).join('')}
           </select>
-          <select onchange="setPoDateParts('${yStr}', this.value, '${dStr}')" class="px-2 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
+          <select onchange="setPoDateParts('${yStr}', this.value, '${dStr}')"
+            class="px-2 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-xs font-bold">
             ${months.map((lbl, idx) => {
               const val = String(idx + 1).padStart(2, '0');
               return `<option value="${val}" ${val === mStr ? 'selected' : ''}>${lbl}</option>`;
             }).join('')}
           </select>
-          <select onchange="setPoDateParts(this.value, '${mStr}', '${dStr}')" class="px-2 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
+          <select onchange="setPoDateParts(this.value, '${mStr}', '${dStr}')"
+            class="px-2 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-xs font-bold">
             ${[2025, 2026, 2027, 2028].map(yr => `<option value="${yr}" ${String(yr) === yStr ? 'selected' : ''}>${yr}</option>`).join('')}
           </select>
         </div>
 
-        <div class="relative flex items-center">
-          <input id="poSearchInput" type="text" value="${escHtml(STATE.poSearch)}"
-            oninput="STATE.poSearch=this.value; updatePoListOnly();"
-            placeholder="Cari nama bahan, kategori, PIC, atau keterangan PO..."
-            class="w-full pl-3 pr-8 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
-          <button type="button" onclick="STATE.poSearch=''; const el=document.getElementById('poSearchInput'); if(el) el.value=''; updatePoListOnly();"
-            class="absolute right-2.5 text-stone-400 hover:text-stone-700 text-xs font-bold">✕</button>
+        <div class="flex items-center gap-1.5">
+          <div class="relative flex-1 flex items-center">
+            <input id="poSearchInput" type="text" value="${escHtml(STATE.poSearch)}"
+              oninput="STATE.poSearch=this.value; updatePoListOnly();"
+              placeholder="Cari bahan, kategori, PIC, atau catatan..."
+              class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
+            <button type="button" onclick="STATE.poSearch=''; const el=document.getElementById('poSearchInput'); if(el) el.value=''; updatePoListOnly();"
+              class="absolute right-2 text-stone-400 hover:text-stone-700 text-xs font-bold">✕</button>
+          </div>
+          <button onclick="downloadPoPdf()" title="Download PDF PO"
+            class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
+            📄 PDF
+          </button>
         </div>
-
-        <button onclick="downloadPoPdf()" class="w-full py-2 rounded-xl bg-stone-900 text-white text-xs font-bold active:scale-95">
-          📄 Download PDF Purchasing Order (${dStr}/${mStr}/${yStr})
-        </button>
       </section>
 
       <section id="poListContainer" class="space-y-2.5">
         ${buildPoListHtml()}
       </section>
     ` : `
-      <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
+      <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-bold text-stone-900">Vendor Directory</h2>
-            <p class="text-[11px] text-stone-500">Daftar supplier utama &amp; cadangan per bahan</p>
+            <h2 class="text-sm font-extrabold text-stone-900">Vendor Directory</h2>
+            <p class="text-[10px] text-stone-500">Daftar supplier utama &amp; cadangan per bahan</p>
           </div>
-          <button onclick="openAddVendorModal()" class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-bold shrink-0 active:scale-95">
+          <button onclick="openAddVendorModal()"
+            class="px-3 py-2 rounded-xl bg-stone-900 text-white text-[11px] font-bold shrink-0 active:scale-95">
             + Supplier
           </button>
         </div>
-        <div class="flex gap-2">
-          <input id="vendorSearchInput" type="text" value="${escHtml(STATE.vendorSearch)}"
-            oninput="STATE.vendorSearch=this.value; updateVendorListOnly();"
-            placeholder="Cari bahan atau nama supplier..." class="flex-1 px-3 py-2 rounded-xl border border-stone-300 text-xs focus:border-amber-600 focus:outline-none" />
-          <button onclick="downloadVendorPdf()" class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold shrink-0">
+        <div class="flex items-center gap-1.5">
+          <div class="relative flex-1 flex items-center">
+            <input id="vendorSearchInput" type="text" value="${escHtml(STATE.vendorSearch)}"
+              oninput="STATE.vendorSearch=this.value; updateVendorListOnly();"
+              placeholder="Cari bahan atau nama supplier..."
+              class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
+            <button type="button" onclick="STATE.vendorSearch=''; const el=document.getElementById('vendorSearchInput'); if(el) el.value=''; updateVendorListOnly();"
+              class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
+          </div>
+          <button onclick="downloadVendorPdf()"
+            class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold shrink-0 active:scale-95">
             📄 PDF
           </button>
         </div>
@@ -257,19 +292,19 @@ function openPurchaseOrderModal(editPo = null, preselectIngId = null) {
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="block text-xs font-bold text-stone-700 mb-1">Sisa Stock (<span id="poUnitLabel1">${escHtml(unitLabel)}</span>)</label>
-          <input id="poSisaStock" type="number" step="any" value="${autoStock}"
+          <input id="poSisaStock" type="number" step="any" inputmode="decimal" value="${autoStock}"
             class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-stone-50 font-bold" />
         </div>
         <div>
           <label class="block text-xs font-bold text-stone-700 mb-1">Jumlah Order (<span id="poUnitLabel2">${escHtml(unitLabel)}</span>)</label>
-          <input id="poQtyOrder" type="number" step="any" value="${editPo ? editPo.qtyOrder : ''}" placeholder="Masukkan jumlah"
-            class="w-full px-3 py-2 rounded-xl border border-amber-400 text-xs font-bold focus:outline-none" />
+          <input id="poQtyOrder" type="number" step="any" inputmode="decimal" value="${editPo ? editPo.qtyOrder : ''}" placeholder="Masukkan jumlah"
+            class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40 text-xs font-bold focus:bg-white focus:outline-none" />
         </div>
       </div>
       <div>
         <label class="block text-xs font-bold text-stone-700 mb-1">Tanggal yang Dibutuhkan</label>
         <input id="poNeededDate" type="date" value="${editPo ? (editPo.neededDate || STATE.poDate) : STATE.poDate}"
-          class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white" />
+          class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white font-semibold" />
       </div>
       <div>
         <label class="block text-xs font-bold text-stone-700 mb-1">Keterangan</label>
@@ -280,7 +315,7 @@ function openPurchaseOrderModal(editPo = null, preselectIngId = null) {
       ${renderPicPinBoxHtml('poAuth', 'PIC Pengaju Purchasing Order')}
 
       <button onclick="submitPurchaseOrderForm('${editPo ? escHtml(editPo.poId) : ''}')"
-        class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs active:scale-95">
+        class="w-full py-3 rounded-2xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
         💾 Save Order (${STATE.poDate})
       </button>
     </div>
@@ -358,7 +393,7 @@ function openAddVendorModal(editVendor = null) {
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <button onclick="submitVendorForm('${editVendor ? escHtml(editVendor.vendorId) : ''}')"
-        class="w-full py-2.5 rounded-xl bg-stone-900 text-white font-bold text-xs active:scale-95">
+        class="w-full py-3 rounded-2xl bg-stone-900 text-white font-extrabold text-xs shadow-md active:scale-95">
         💾 Simpan Supplier
       </button>
     </div>
@@ -411,7 +446,7 @@ function downloadDailyPdf() {
   const dateStr = STATE.selectedDate;
   const sorted = getSortedIngredients();
 
-  const dayLogs = STATE.invDaily.filter(r => String(r.date) === dateStr && r.picName);
+  const dayLogs = STATE.invDaily.filter(r => String(r.date).slice(0, 10) === dateStr && r.picName);
   const lastPic = dayLogs.length > 0
     ? [...dayLogs].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0].picName
     : '-';
@@ -853,7 +888,7 @@ function downloadParStockPdf() {
 function downloadPoPdf() {
   const doc = createPdfDoc('p');
   if (!doc) return;
-  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate) === STATE.poDate);
+  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate).slice(0, 10) === STATE.poDate);
   const lastPic = dailyOrders.length > 0 ? (dailyOrders[dailyOrders.length - 1].picName || '-') : '-';
 
   doc.setFontSize(13);
