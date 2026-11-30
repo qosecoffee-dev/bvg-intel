@@ -615,10 +615,8 @@ function getCurrentStock(ingId) {
 function parseRecipeCompositionText(text) {
   const str = String(text || '').trim();
   if (!str) return [];
-  // Pisahkan koma di luar tanda kurung agar nama bahan dengan koma tetap aman
   const parts = str.split(/,(?![^()]*\))/).map(s => s.trim()).filter(Boolean);
   return parts.map(part => {
-    // Cocokkan pola akhir seperti "(20 gram)" atau "(150 ml)"
     const m = part.match(/^(.*?)\s*\(\s*(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)\s*\)\s*$/);
     const rawName = m ? m[1].trim() : part;
     const qty = m ? (Number(m[2].replace(',', '.')) || 0) : 0;
@@ -670,7 +668,6 @@ function normalizeRecipe(raw, idx = 0) {
 
   const calcHpp = items.reduce((sum, it) => sum + (it.qty * it.unitCost), 0);
   const sheetHpp = Number(raw.hpp ?? raw['HPP'] ?? 0) || 0;
-  // Gunakan hasil kalkulasi jika > 0, jika 0 tetap pakai HPP asli dari Google Sheets
   const hpp = calcHpp > 0 ? calcHpp : sheetHpp;
 
   const sellingPrice = Number(raw.sellingPrice ?? raw['Harga Jual'] ?? 0) || 0;
@@ -857,45 +854,46 @@ function renderPicLogsListHtml() {
   const picGroups = Array.from(picGroupsMap.values());
 
   if (picGroups.length === 0) {
-    return `<p class="text-[11px] text-stone-400 bg-stone-50 px-3 py-2.5 rounded-xl">Tidak ada catatan input PIC pada tanggal <b>${escHtml(targetDate)}</b>.</p>`;
+    return `
+      <div class="py-3 px-3.5 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center">
+        <p class="text-[11px] text-stone-400">Belum ada input harian PIC pada <b>${escHtml(targetDate)}</b></p>
+      </div>
+    `;
   }
 
   return `
-    <div class="space-y-1.5">
+    <div class="space-y-2">
       ${picGroups.map((grp, idx) => {
         const initial = grp.picName.charAt(0).toUpperCase();
         return `
-          <div class="rounded-xl bg-stone-50 border border-stone-200/80 overflow-hidden">
+          <div class="rounded-2xl bg-stone-50/80 border border-stone-200/80 overflow-hidden">
             <button type="button" onclick="togglePicLogCard(${idx})"
-              class="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left active:bg-stone-100">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-6 h-6 rounded-full bg-stone-900 text-amber-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">
+              class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-left active:bg-stone-100 transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-7 h-7 rounded-full bg-stone-900 text-amber-300 text-[11px] font-extrabold flex items-center justify-center shrink-0">
                   ${escHtml(initial)}
                 </span>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
                     <b class="text-xs text-stone-900 truncate">${escHtml(grp.picName)}</b>
-                    <span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[9px] font-bold shrink-0">
-                      ${grp.items.length} bahan
+                    <span class="px-1.5 py-0.5 rounded-md bg-amber-100/90 text-amber-900 text-[9px] font-bold shrink-0">
+                      ${grp.items.length} item
                     </span>
                   </div>
-                  <p class="text-[9px] text-stone-400">Ketuk untuk lihat rincian</p>
+                  <p class="text-[10px] text-stone-400 mt-0.5">${escHtml(formatShortLogTime(grp.latestTimeRaw))}</p>
                 </div>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <span class="text-[10px] font-semibold text-stone-500">${escHtml(formatShortLogTime(grp.latestTimeRaw))}</span>
-                <span id="picLogArrow_${idx}" class="text-[10px] text-stone-400 transition-transform duration-150">▼</span>
-              </div>
+              <span id="picLogArrow_${idx}" class="text-[10px] text-stone-400 transition-transform duration-150 px-1">▼</span>
             </button>
 
-            <div id="picLogDetail_${idx}" class="hidden px-2.5 pb-2 pt-1.5 border-t border-stone-200/70 bg-white space-y-1 max-h-44 overflow-y-auto">
+            <div id="picLogDetail_${idx}" class="hidden px-3 pb-2.5 pt-2 border-t border-stone-200/70 bg-white space-y-1.5 max-h-48 overflow-y-auto">
               ${grp.items.map(item => `
                 <div class="flex items-center justify-between gap-2 text-[10px] py-1 border-b border-stone-100 last:border-b-0">
                   <div class="min-w-0">
                     <span class="font-bold text-stone-800 block truncate">${escHtml(item.ingName)}</span>
                     <span class="text-[9px] text-stone-400">${escHtml(formatShortLogTime(item.updatedAt))}</span>
                   </div>
-                  <span class="text-[9px] font-semibold text-stone-600 shrink-0 bg-stone-100 px-1.5 py-0.5 rounded">
+                  <span class="text-[9px] font-semibold text-stone-600 shrink-0 bg-stone-100 px-2 py-0.5 rounded-md">
                     IN ${formatNum(item.inQty)} • OUT ${formatNum(item.outQty)} • Wst ${formatNum(item.wasteQty)}
                   </span>
                 </div>
@@ -930,76 +928,106 @@ function renderHomeTab(main) {
     }
   });
 
-  const isOverLimit = totalValueSo > 20000000;
-  const syncBadgeClass = STATE.lastSyncOk === true
-    ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-    : (STATE.lastSyncOk === false ? 'bg-rose-500/20 border-rose-400/30 text-rose-300' : 'bg-white/10 border-white/15 text-stone-300');
-  const syncIcon = STATE.lastSyncOk === true ? '✅' : (STATE.lastSyncOk === false ? '❌' : '⏳');
+  const maxLimit = 20000000;
+  const isOverLimit = totalValueSo > maxLimit;
+  const soProgressPct = Math.min(100, Math.max(0, (totalValueSo / maxLimit) * 100));
+
+  const syncDotClass = STATE.lastSyncOk === true
+    ? 'bg-emerald-400'
+    : (STATE.lastSyncOk === false ? 'bg-rose-400' : 'bg-stone-400');
 
   main.innerHTML = `
-    <section class="bg-stone-900 text-white p-4 rounded-3xl shadow-md mb-3 space-y-3">
-      <div class="flex items-center justify-between gap-2">
+    <section class="bg-stone-900 text-white p-4 rounded-3xl shadow-md mb-3.5 space-y-3.5">
+      <!-- Header & Micro-KPI Sync Strip -->
+      <div class="flex items-start justify-between gap-2">
         <div>
-          <span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Qose Coffee • Bar Control</span>
-          <h2 class="text-base font-extrabold">Ringkasan Periode ${curMonth}</h2>
+          <span class="text-[10px] uppercase tracking-widest text-amber-400 font-bold">Qose Coffee • Bar Control</span>
+          <h2 class="text-base font-extrabold mt-0.5">Periode ${curMonth}</h2>
         </div>
-        <span class="px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-bold shrink-0">${STATE.teamBar.length} PIC • ${STATE.ingredients.length} Bahan</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-semibold text-stone-200">
+            ${STATE.teamBar.length} PIC • ${STATE.ingredients.length} Bahan
+          </span>
+          <button onclick="syncAllData(true)" title="Sync Ulang"
+            class="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center active:scale-95">
+            🔄
+          </button>
+        </div>
       </div>
 
-      <!-- Status Sinkronisasi Tanggal & Jam -->
-      <div class="p-2.5 rounded-2xl border ${syncBadgeClass} flex items-center justify-between gap-2">
-        <div class="text-[11px]">
-          <p class="font-bold">${syncIcon} Sync: ${escHtml(STATE.lastSyncMsg)}</p>
-          <p class="text-[10px] opacity-80">Waktu: ${escHtml(STATE.lastSyncTime)}</p>
+      <!-- Strip Status Sinkronisasi Ringkas -->
+      <div class="flex items-center justify-between text-[10px] text-stone-400 px-1 -mt-1">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-1.5 h-1.5 rounded-full ${syncDotClass} shrink-0"></span>
+          <span class="truncate">${escHtml(STATE.lastSyncMsg)}</span>
         </div>
-        <button onclick="syncAllData(true)" class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10px] font-bold shrink-0 active:scale-95">
-          🔄 Sync
-        </button>
+        <span class="shrink-0 ml-2 text-stone-500">${escHtml(STATE.lastSyncTime)}</span>
       </div>
 
-      <div class="p-3 rounded-2xl bg-white/10 border border-white/10">
+      <!-- Kartu Utama: Total Value Stok Fisik (SO) -->
+      <div class="p-3.5 rounded-2xl bg-white/[0.07] border border-white/10 space-y-2">
         <div class="flex items-center justify-between text-[11px] text-stone-300">
-          <span>Total Value Stok Fisik (SO)</span>
-          <span>Batas: Rp 20.000.000</span>
+          <span class="font-medium">Total Value Stok Fisik (SO)</span>
+          <span class="text-[10px] text-stone-400">Batas Rp 20 jt</span>
         </div>
-        <div class="text-lg font-extrabold mt-0.5 ${isOverLimit ? 'text-rose-400' : 'text-emerald-400'}">
-          ${formatRp(totalValueSo)}
+        <div class="flex items-baseline justify-between gap-2">
+          <div class="text-xl font-black tracking-tight ${isOverLimit ? 'text-rose-400' : 'text-emerald-400'}">
+            ${formatRp(totalValueSo)}
+          </div>
+          <span class="text-[10px] font-semibold ${isOverLimit ? 'text-rose-300' : 'text-stone-300'}">
+            ${isOverLimit ? '⚠️ Over limit' : '✓ Aman'}
+          </span>
         </div>
-        <p class="text-[10px] mt-1 ${isOverLimit ? 'text-rose-300' : 'text-stone-300'}">
-          ${isOverLimit ? '⚠️ Melebihi batas acuan stok Rp 20 juta' : '✓ Aman di bawah batas maksimal Rp 20 juta'}
-        </p>
+        <!-- Bilah Indikator Batas Rp 20 Juta -->
+        <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-300 ${isOverLimit ? 'bg-rose-400' : 'bg-emerald-400'}"
+            style="width: ${soProgressPct.toFixed(1)}%"></div>
+        </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
-        <div class="p-2.5 rounded-2xl bg-white/5 border border-white/10">
-          <span class="text-[10px] text-stone-400 block">Pemakaian Bar (OUT)</span>
-          <b class="text-xs text-amber-300">${formatRp(totalPemakaianBar)}</b>
+      <!-- Grid Metrik Pemakaian & Waste -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="p-3 rounded-2xl bg-white/[0.05] border border-white/10">
+          <span class="text-[10px] text-stone-400 block mb-0.5">Pemakaian Bar (OUT)</span>
+          <b class="text-sm font-extrabold text-amber-300">${formatRp(totalPemakaianBar)}</b>
         </div>
-        <div class="p-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/20">
-          <span class="text-[10px] text-rose-200 block">Total Waste Bar</span>
-          <b class="text-xs text-rose-300">${formatRp(totalWasteRp)}</b>
+        <div class="p-3 rounded-2xl bg-rose-500/10 border border-rose-400/20">
+          <span class="text-[10px] text-rose-200/80 block mb-0.5">Total Waste Bar</span>
+          <b class="text-sm font-extrabold text-rose-300">${formatRp(totalWasteRp)}</b>
         </div>
       </div>
     </section>
 
     <!-- Alert Par Stock -->
-    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3">
-      <div class="flex items-center justify-between mb-2">
-        <h3 class="text-xs font-extrabold text-stone-900">🚨 Alert Par Stock (${lowStockList.length})</h3>
-        <button onclick="downloadParStockPdf()" class="text-[10px] font-bold text-amber-700 underline">PDF Par Stock</button>
+    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3.5">
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="flex items-center gap-1.5">
+          <h3 class="text-xs font-extrabold text-stone-900">🚨 Alert Par Stock</h3>
+          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${lowStockList.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-stone-100 text-stone-600'}">
+            ${lowStockList.length}
+          </span>
+        </div>
+        <button onclick="downloadParStockPdf()" class="text-[10px] font-bold text-amber-700 hover:underline">
+          📄 PDF Par Stock
+        </button>
       </div>
       ${lowStockList.length === 0 ? `
-        <p class="text-[11px] text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl font-semibold">✓ Semua stok bahan baku aman di atas batas minimum.</p>
+        <div class="flex items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 px-3 py-2 rounded-xl font-medium">
+          <span>✓</span>
+          <span>Semua stok bahan baku aman di atas batas minimum.</span>
+        </div>
       ` : `
-        <div class="space-y-1.5 max-h-52 overflow-y-auto">
+        <div class="space-y-2 max-h-56 overflow-y-auto pr-0.5">
           ${lowStockList.map(item => `
-            <div class="flex items-center justify-between p-2 rounded-xl bg-rose-50 border border-rose-200 text-xs">
-              <div>
-                <p class="font-bold text-stone-900">${escHtml(item.ing.name)}</p>
-                <p class="text-[10px] text-rose-700">Sisa: <b>${formatNum(item.cur)}</b> / Min: ${formatNum(item.min)} ${escHtml(item.ing.unit)}</p>
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/80 text-xs">
+              <div class="min-w-0">
+                <p class="font-bold text-stone-900 truncate">${escHtml(item.ing.name)}</p>
+                <p class="text-[10px] text-rose-700 mt-0.5">
+                  Sisa: <b>${formatNum(item.cur)}</b> / Min: ${formatNum(item.min)} ${escHtml(item.ing.unit)}
+                </p>
               </div>
               <button onclick="quickOrderFromAlert('${escHtml(item.ing.id)}')"
-                class="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-[10px] font-bold shrink-0">
+                class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[10px] font-bold shrink-0 active:scale-95">
                 + PO
               </button>
             </div>
@@ -1008,13 +1036,13 @@ function renderHomeTab(main) {
       `}
     </section>
 
-    <!-- Jejak Input Terakhir PIC (Filter Tanggal + Tumpuk per Nama) -->
-    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200">
+    <!-- Jejak Input Terakhir PIC -->
+    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90">
       <div class="flex items-center justify-between gap-2 mb-2.5">
-        <h3 class="text-xs font-extrabold text-stone-900">🕵️ Jejak Penginput Terakhir</h3>
+        <h3 class="text-xs font-extrabold text-stone-900">🕵️ Jejak Input PIC</h3>
         <input type="date" value="${escHtml(STATE.homeLogDate)}"
           onchange="STATE.homeLogDate=this.value || getLocalTodayStr(); const box=document.getElementById('picLogsListContainer'); if(box) box.innerHTML=renderPicLogsListHtml();"
-          class="px-2.5 py-1 rounded-xl border border-stone-300 bg-stone-50 text-[11px] font-bold text-stone-800 focus:border-amber-600 focus:outline-none" />
+          class="px-2.5 py-1 rounded-xl border border-stone-200 bg-stone-50 text-[11px] font-bold text-stone-700 focus:border-amber-600 focus:outline-none" />
       </div>
       <div id="picLogsListContainer">
         ${renderPicLogsListHtml()}
