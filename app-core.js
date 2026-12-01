@@ -842,16 +842,21 @@ function renderPicLogsListHtml() {
   filteredLogs.forEach(log => {
     const rawName = String(log.picName || '').trim();
     const key = rawName.toLowerCase();
+    const logTs = parseLogTimestamp(log.updatedAt || log.date);
     if (!picGroupsMap.has(key)) {
       picGroupsMap.set(key, {
         picName: rawName,
+        latestTs: logTs,
         latestTimeRaw: log.updatedAt || log.date,
         items: []
       });
+    } else if (logTs > picGroupsMap.get(key).latestTs) {
+      picGroupsMap.get(key).latestTs = logTs;
+      picGroupsMap.get(key).latestTimeRaw = log.updatedAt || log.date;
     }
     picGroupsMap.get(key).items.push(log);
   });
-  const picGroups = Array.from(picGroupsMap.values());
+  const picGroups = Array.from(picGroupsMap.values()).sort((a, b) => b.latestTs - a.latestTs);
 
   if (picGroups.length === 0) {
     return `
