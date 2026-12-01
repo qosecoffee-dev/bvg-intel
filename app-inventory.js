@@ -4,6 +4,72 @@ STATE.dailyFilterOpen = STATE.dailyFilterOpen !== undefined ? Boolean(STATE.dail
 STATE.monthlyOnlyActive = Boolean(STATE.monthlyOnlyActive);
 STATE.monthlyFilterOpen = STATE.monthlyFilterOpen !== undefined ? Boolean(STATE.monthlyFilterOpen) : true;
 
+function getDailySavedSummary(dateStr, ingId) {
+  const rows = (STATE.invDaily || []).filter(
+    r => String(r.date).slice(0, 10) === dateStr && String(r.ingId) === String(ingId)
+  );
+  let inQty = 0;
+  let outQty = 0;
+  let wasteQty = 0;
+  const picMap = {};
+
+  rows.forEach(r => {
+    const rIn = Number(r.inQty) || 0;
+    const rOut = Number(r.outQty) || 0;
+    const rWaste = Number(r.wasteQty) || 0;
+    inQty += rIn;
+    outQty += rOut;
+    wasteQty += rWaste;
+
+    const p = String(r.picName || '').trim();
+    if (p) {
+      if (!picMap[p]) picMap[p] = { name: p, inQty: 0, outQty: 0, wasteQty: 0 };
+      picMap[p].inQty += rIn;
+      picMap[p].outQty += rOut;
+      picMap[p].wasteQty += rWaste;
+    }
+  });
+
+  const picLogs = Object.values(picMap);
+  const picName = picLogs.map(x => x.name).join(' • ');
+  return {
+    inQty: Math.round(inQty * 10000) / 10000,
+    outQty: Math.round(outQty * 10000) / 10000,
+    wasteQty: Math.round(wasteQty * 10000) / 10000,
+    clQty: Math.round((inQty - outQty - wasteQty) * 10000) / 10000,
+    picName,
+    picLogs
+  };
+}
+
+function getDailyRecord(dateStr, ingId) {
+  const saved = getDailySavedSummary(dateStr, ingId);
+  const draft = STATE.draftDaily[`${dateStr}__${ingId}`];
+  if (draft) {
+    const inQty = Number(draft.inQty) || 0;
+    const outQty = Number(draft.outQty) || 0;
+    const wasteQty = Number(draft.wasteQty) || 0;
+    return {
+      inQty,
+      outQty,
+      wasteQty,
+      clQty: Math.round((inQty - outQty - wasteQty) * 10000) / 10000,
+      picName: saved.picName,
+      picLogs: saved.picLogs,
+      isDirty: true
+    };
+  }
+  return {
+    inQty: saved.inQty,
+    outQty: saved.outQty,
+    wasteQty: saved.wasteQty,
+    clQty: saved.clQty,
+    picName: saved.picName,
+    picLogs: saved.picLogs,
+    isDirty: false
+  };
+}
+
 function setDailyDateParts(year, month, day) {
   const y = Number(year);
   const m = Number(month);
@@ -142,12 +208,25 @@ function buildDailyListHtml() {
   return filtered.map((ing, idx) => {
     const rec = getDailyRecord(dateStr, ing.id);
     const isNeg = rec.clQty < 0;
-    const hasActivity = rec.inQty > 0 || rec.outQty > 0 || rec.wasteQty > 0 || rec.isDirty;
+    const hasActivity = rec.inQty !== 0 || rec.outQty !== 0 || rec.wasteQty !== 0 || rec.isDirty;
     const useStepper = isDiscreteUnit(ing.unit);
 
     const cardBorder = isNeg
       ? 'border-rose-300 bg-rose-50/20'
       : (rec.isDirty ? 'border-amber-400 bg-amber-50/10' : 'border-stone-200/90');
+
+    let picBadgeLabel = '';
+    if (rec.picLogs && rec.picLogs.length > 1) {
+      picBadgeLabel = rec.picLogs.map(p => {
+        const parts = [];
+        if (p.inQty) parts.push(`+${formatNum(p.inQty)}`);
+        if (p.outQty) parts.push(`-${formatNum(p.outQty)}`);
+        if (p.wasteQty) parts.push(`W:${formatNum(p.wasteQty)}`);
+        return `${p.name}${parts.length ? ` (${parts.join(',')})` : ''}`;
+      }).join(' • ');
+    } else if (rec.picName) {
+      picBadgeLabel = rec.picName;
+    }
 
     return `
       <div id="dailyCard_${escHtml(ing.id)}" class="bg-white p-3 rounded-2xl shadow-sm border ${cardBorder} transition">
@@ -160,9 +239,9 @@ function buildDailyListHtml() {
             </div>
             <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
           </div>
-          ${rec.picName ? `
-            <span class="text-[9px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold shrink-0">
-              👤 ${escHtml(rec.picName)}
+          ${picBadgeLabel ? `
+            <span class="text-[9px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold shrink-0 max-w-[52%] truncate" title="${escHtml(picBadgeLabel)}">
+              👤 ${escHtml(picBadgeLabel)}
             </span>
           ` : ''}
         </div>
@@ -254,16 +333,14 @@ function renderDailyTab(main) {
   const dirtyCount = countDailyDraftsForDate(STATE.selectedDate);
 
   const dayLogs = STATE.invDaily.filter(r => String(r.date).slice(0, 10) === STATE.selectedDate && r.picName);
-  const lastDayLog = dayLogs.length > 0
-    ? [...dayLogs].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]
-    : null;
+  const uniquePics = [...new Set(dayLogs.map(r => String(r.picName).trim()).filter(Boolean))];
 
   main.innerHTML = `
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-extrabold text-stone-900">📋 Daily Inventory Bar</h2>
-          <p class="text-[10px] text-stone-500">CL = IN - OUT - WASTE ${lastDayLog ? `• PIC: <b class="text-stone-700">${escHtml(lastDayLog.picName)}</b>` : ''}</p>
+          <p class="text-[10px] text-stone-500">CL = IN - OUT - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-stone-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="dailyDirtyBadge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
@@ -357,7 +434,7 @@ function renderDailyTab(main) {
         <span id="dailyStickyCount" class="text-[11px] font-bold text-amber-300">${dirtyCount} bahan siap disimpan</span>
         <button type="button" onclick="scrollToDailyAuthSection()"
           class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-extrabold active:scale-95">
-          Verifikasi &amp; Simpan ↓
+          Verifikasi & Simpan ↓
         </button>
       </div>
     </div>
@@ -376,23 +453,34 @@ async function submitDailyInventoryBatch() {
     const draftKey = `${dateStr}__${ing.id}`;
     const draft = STATE.draftDaily[draftKey];
 
-    // Hanya kirim item yang benar-benar baru diubah di sesi ini agar PIC sebelumnya tidak tertimpa
     if (draft) {
+      const saved = getDailySavedSummary(dateStr, ing.id);
       const rec = getDailyRecord(dateStr, ing.id);
-      entries.push({
-        ingId: ing.id,
-        ingName: ing.name,
-        subCategory: ing.subCategory,
-        unit: ing.unit,
-        inQty: rec.inQty,
-        outQty: rec.outQty,
-        wasteQty: rec.wasteQty
-      });
+      const deltaIn = Math.round((rec.inQty - saved.inQty) * 10000) / 10000;
+      const deltaOut = Math.round((rec.outQty - saved.outQty) * 10000) / 10000;
+      const deltaWaste = Math.round((rec.wasteQty - saved.wasteQty) * 10000) / 10000;
+
+      if (deltaIn !== 0 || deltaOut !== 0 || deltaWaste !== 0) {
+        entries.push({
+          ingId: ing.id,
+          ingName: ing.name,
+          subCategory: ing.subCategory,
+          unit: ing.unit,
+          inQty: deltaIn,
+          outQty: deltaOut,
+          wasteQty: deltaWaste
+        });
+      }
     }
   });
 
   if (entries.length === 0) {
-    showToast('Belum ada perubahan baru pada angka IN / OUT / WASTE untuk disimpan.');
+    const prefix = `${dateStr}__`;
+    Object.keys(STATE.draftDaily).forEach(k => {
+      if (k.startsWith(prefix)) delete STATE.draftDaily[k];
+    });
+    renderCurrentTab();
+    showToast('Tidak ada selisih perubahan angka baru untuk disimpan.');
     return;
   }
 
@@ -402,7 +490,7 @@ async function submitDailyInventoryBatch() {
     picName: auth.picName,
     pin: auth.pin,
     entries
-  }, `Data harian ${dateStr} (${entries.length} item) disimpan oleh ${auth.picName}!`);
+  }, `Log harian ${dateStr} (${entries.length} item) dicatat oleh ${auth.picName}!`);
 
   if (ok) {
     const prefix = `${dateStr}__`;
@@ -649,7 +737,7 @@ function renderMonthlyTab(main) {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-extrabold text-stone-900">📊 Rekap Bulanan &amp; SO</h2>
+          <h2 class="text-sm font-extrabold text-stone-900">📊 Rekap Bulanan & SO</h2>
           <p class="text-[10px] text-stone-500">Periode ${mKey} ${lastSoLog ? `• SO: <b class="text-stone-700">${escHtml(lastSoLog.picName)}</b>` : ''}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
@@ -754,7 +842,7 @@ function renderMonthlyTab(main) {
         <span id="monthlyStickyCount" class="text-[11px] font-bold text-amber-300">${dirtyCount} angka SO siap disimpan</span>
         <button type="button" onclick="scrollToMonthlyAuthSection()"
           class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-extrabold active:scale-95">
-          Verifikasi &amp; Simpan ↓
+          Verifikasi & Simpan ↓
         </button>
       </div>
     </div>
