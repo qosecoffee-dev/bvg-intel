@@ -374,10 +374,10 @@ async function submitDailyInventoryBatch() {
 
   sorted.forEach(ing => {
     const draftKey = `${dateStr}__${ing.id}`;
-    const saved = STATE.invDaily.find(r => String(r.date).slice(0, 10) === dateStr && String(r.ingId) === String(ing.id));
     const draft = STATE.draftDaily[draftKey];
 
-    if (draft || saved) {
+    // Hanya kirim item yang benar-benar baru diubah di sesi ini agar PIC sebelumnya tidak tertimpa
+    if (draft) {
       const rec = getDailyRecord(dateStr, ing.id);
       entries.push({
         ingId: ing.id,
@@ -392,7 +392,7 @@ async function submitDailyInventoryBatch() {
   });
 
   if (entries.length === 0) {
-    showToast('Belum ada angka IN / OUT / WASTE yang diisi pada tanggal ini.');
+    showToast('Belum ada perubahan baru pada angka IN / OUT / WASTE untuk disimpan.');
     return;
   }
 
@@ -402,7 +402,7 @@ async function submitDailyInventoryBatch() {
     picName: auth.picName,
     pin: auth.pin,
     entries
-  }, `Data harian ${dateStr} disimpan oleh ${auth.picName}!`);
+  }, `Data harian ${dateStr} (${entries.length} item) disimpan oleh ${auth.picName}!`);
 
   if (ok) {
     const prefix = `${dateStr}__`;
