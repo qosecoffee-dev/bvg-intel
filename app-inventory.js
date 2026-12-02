@@ -36,13 +36,47 @@ function getDailySavedSummary(dateStr, ingId) {
     inQty: Math.round(inQty * 10000) / 10000,
     outQty: Math.round(outQty * 10000) / 10000,
     wasteQty: Math.round(wasteQty * 10000) / 10000,
-    clQty: Math.round((inQty - outQty - wasteQty) * 10000) / 10000,
+    netQty: Math.round((inQty - outQty - wasteQty) * 10000) / 10000,
     picName,
     picLogs
   };
 }
 
+function getDailyPrevCl(dateStr, ingId) {
+  const mKey = String(dateStr || '').slice(0, 7);
+  const targetDate = String(dateStr || '').slice(0, 10);
+  const ingKey = String(ingId);
+
+  const dateSet = new Set();
+  (STATE.invDaily || []).forEach(r => {
+    const d = String(r.date || '').slice(0, 10);
+    if (String(r.ingId) === ingKey && d.slice(0, 7) === mKey && d < targetDate) {
+      dateSet.add(d);
+    }
+  });
+  Object.keys(STATE.draftDaily || {}).forEach(k => {
+    const [d, id] = k.split('__');
+    if (String(id) === ingKey && d && d.slice(0, 7) === mKey && d < targetDate) {
+      dateSet.add(d);
+    }
+  });
+
+  let prevCl = 0;
+  dateSet.forEach(d => {
+    const saved = getDailySavedSummary(d, ingKey);
+    const draft = STATE.draftDaily[`${d}__${ingKey}`];
+    if (draft) {
+      prevCl += (Number(draft.inQty) || 0) - (Number(draft.outQty) || 0) - (Number(draft.wasteQty) || 0);
+    } else {
+      prevCl += saved.inQty - saved.outQty - saved.wasteQty;
+    }
+  });
+
+  return Math.round(prevCl * 10000) / 10000;
+}
+
 function getDailyRecord(dateStr, ingId) {
+  const prevCl = getDailyPrevCl(dateStr, ingId);
   const saved = getDailySavedSummary(dateStr, ingId);
   const draft = STATE.draftDaily[`${dateStr}__${ingId}`];
   if (draft) {
@@ -50,20 +84,22 @@ function getDailyRecord(dateStr, ingId) {
     const outQty = Number(draft.outQty) || 0;
     const wasteQty = Number(draft.wasteQty) || 0;
     return {
+      prevCl,
       inQty,
       outQty,
       wasteQty,
-      clQty: Math.round((inQty - outQty - wasteQty) * 10000) / 10000,
+      clQty: Math.round((prevCl + inQty - outQty - wasteQty) * 10000) / 10000,
       picName: saved.picName,
       picLogs: saved.picLogs,
       isDirty: true
     };
   }
   return {
+    prevCl,
     inQty: saved.inQty,
     outQty: saved.outQty,
     wasteQty: saved.wasteQty,
-    clQty: saved.clQty,
+    clQty: Math.round((prevCl + saved.inQty - saved.outQty - saved.wasteQty) * 10000) / 10000,
     picName: saved.picName,
     picLogs: saved.picLogs,
     isDirty: false
@@ -148,7 +184,7 @@ function onDailyCellInput(ingId, field, rawVal) {
 
   STATE.draftDaily[`${dateStr}__${ingId}`] = updated;
 
-  const cl = updated.inQty - updated.outQty - updated.wasteQty;
+  const cl = Math.round((current.prevCl + updated.inQty - updated.outQty - updated.wasteQty) * 10000) / 10000;
   const clEl = document.getElementById(`dailyCl_${ingId}`);
   if (clEl) {
     clEl.textContent = formatNum(cl);
@@ -236,11 +272,14 @@ function buildDailyListHtml() {
               <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
               <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(ing.subCategory)}</span>
               <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold">${escHtml(ing.unit)}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-md ${rec.prevCl < 0 ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-stone-600'} font-bold">
+                Awal: ${formatNum(rec.prevCl)}
+              </span>
             </div>
             <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
           </div>
           ${picBadgeLabel ? `
-            <span class="text-[9px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold shrink-0 max-w-[52%] truncate" title="${escHtml(picBadgeLabel)}">
+            <span class="text-[9px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold shrink-0 max-w-[45%] truncate" title="${escHtml(picBadgeLabel)}">
               👤 ${escHtml(picBadgeLabel)}
             </span>
           ` : ''}
@@ -340,7 +379,7 @@ function renderDailyTab(main) {
       <div class="flex items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-extrabold text-stone-900">📋 Daily Inventory Bar</h2>
-          <p class="text-[10px] text-stone-500">CL = IN - OUT - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-stone-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
+          <p class="text-[10px] text-stone-500">CL = Awal + IN - OUT - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-stone-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="dailyDirtyBadge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
