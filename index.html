@@ -5,75 +5,225 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#1c1917" />
+  <meta name="theme-color" content="#18181b" />
   <title>Beverage Intelligence — Qose Bar Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"DM Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <style>
     body {
       -webkit-tap-highlight-color: transparent;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding-top: env(safe-area-inset-top, 0px);
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-    .nav-btn { transition: all 0.15s ease; }
-    .nav-btn.text-amber-700 {
-      background-color: rgba(254, 243, 199, 0.65);
+    .sidebar-item { transition: all 0.15s ease; }
+    .sidebar-item.is-active {
+      background-color: #fef3c7;
+      color: #78350f;
+      font-weight: 700;
     }
     #dailyStickySaveBar,
     #monthlyStickySaveBar {
-      bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+      bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    }
+    @media (min-width: 768px) {
+      #dailyStickySaveBar,
+      #monthlyStickySaveBar {
+        left: var(--sidebar-offset, 15rem);
+      }
     }
   </style>
 </head>
-<body class="bg-stone-100 text-stone-800 min-h-screen select-none antialiased">
+<body class="bg-stone-50 text-zinc-900 min-h-screen select-none antialiased overflow-x-hidden">
 
   <!-- Top Header -->
-  <header class="sticky top-0 z-30 bg-stone-900/95 backdrop-blur-md text-white px-4 py-3 shadow-md border-b border-white/10">
-    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md text-zinc-900 px-3.5 py-2.5 border-b border-stone-200/90">
+    <div class="w-full flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-sm shrink-0">
-          ☕
+        <button type="button" onclick="toggleSidebarNav()" aria-label="Toggle Navigasi"
+          class="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200/80 text-zinc-800 flex items-center justify-center active:scale-95 transition shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <div class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 110 8h-1M3 8h14v9a4 4 0 01-4 4H7a4 4 0 01-4-4V8zm5-5v2m4-2v2" />
+          </svg>
         </div>
         <div class="min-w-0">
-          <h1 class="text-sm font-extrabold tracking-tight leading-tight truncate">Beverage Intelligence</h1>
-          <p class="text-[10px] text-amber-400 font-semibold tracking-wide">Qose Bar Operations &amp; HPP</p>
+          <h1 class="text-sm font-bold tracking-tight leading-tight truncate text-zinc-900">Beverage Intelligence</h1>
+          <p class="text-[11px] text-amber-700 font-medium tracking-tight truncate">Qose Bar Operations & HPP</p>
         </div>
       </div>
+
       <div class="flex items-center gap-1.5 shrink-0">
         <button onclick="syncAllData(true)" id="syncStatusBadge"
-          class="text-[11px] px-2.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold active:scale-95 transition">
+          class="text-[11px] px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold active:scale-95 transition">
           ● Sync
         </button>
         <button onclick="openSettingsModal()"
-          class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 flex items-center justify-center active:scale-95 transition"
+          class="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200/80 text-zinc-700 flex items-center justify-center active:scale-95 transition"
           title="Pengaturan Sistem">
-          ⚙️
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Content Container -->
-  <main id="mainContent" class="max-w-3xl mx-auto px-3 pt-3 pb-44">
-    <div class="text-center py-16 text-stone-400 text-sm font-medium">Memuat sistem operasional bar...</div>
-  </main>
+  <!-- Mobile Backdrop for Left Sidebar -->
+  <div id="sidebarBackdrop" onclick="closeMobileSidebar()"
+    class="fixed inset-0 z-40 bg-zinc-950/40 backdrop-blur-[1px] hidden md:hidden"></div>
 
-  <!-- Reusable Bottom-Sheet Modal -->
+  <!-- Left Sidebar Navigation (10 Features: Slim & Expanded) -->
+  <aside id="leftSidebar" data-expanded="true"
+    class="fixed top-[57px] bottom-0 left-0 z-40 w-60 bg-white border-r border-stone-200/90 flex flex-col justify-between transition-all duration-200 -translate-x-full md:translate-x-0 overflow-y-auto no-scrollbar">
+    <div class="p-2.5 space-y-1">
+      <div class="px-2.5 py-1 flex items-center justify-between">
+        <span class="sidebar-label text-[10px] font-bold uppercase tracking-wider text-zinc-400">Menu Utama</span>
+        <button type="button" onclick="toggleSidebarWidth()" title="Lebarkan / Rampingkan Sidebar"
+          class="hidden md:inline-flex w-6 h-6 rounded-lg hover:bg-stone-100 text-zinc-500 items-center justify-center transition">
+          <svg id="sidebarExpandIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+          </svg>
+        </button>
+      </div>
+
+      <button type="button" onclick="switchTab('home')" data-tab="home" title="Home Dashboard"
+        class="sidebar-item is-active w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+        </svg>
+        <span class="sidebar-label truncate">Home Dashboard</span>
+      </button>
+
+      <button type="button" onclick="switchTab('daily')" data-tab="daily" title="Daily Inv"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+        <span class="sidebar-label truncate">Daily Inv</span>
+      </button>
+
+      <button type="button" onclick="switchTab('monthly')" data-tab="monthly" title="Rekap Bulanan & SO"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+        <span class="sidebar-label truncate">Rekap Bulanan & SO</span>
+      </button>
+
+      <button type="button" onclick="switchTab('parstock')" data-tab="parstock" title="Par Stock"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <span class="sidebar-label truncate">Par Stock</span>
+      </button>
+
+      <button type="button" onclick="switchTab('pastry')" data-tab="pastry" title="Pastry & Cake Display"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+        </svg>
+        <span class="sidebar-label truncate">Pastry & Cake Display</span>
+      </button>
+
+      <div class="pt-1.5 mt-1.5 border-t border-stone-100">
+        <span class="sidebar-label px-2.5 py-1 block text-[10px] font-bold uppercase tracking-wider text-zinc-400">Pengadaan & Menu</span>
+      </div>
+
+      <button type="button" onclick="switchTab('po')" data-tab="po" title="PO"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+        </svg>
+        <span class="sidebar-label truncate">PO</span>
+      </button>
+
+      <button type="button" onclick="switchTab('vendor')" data-tab="vendor" title="Vendor"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+        </svg>
+        <span class="sidebar-label truncate">Vendor</span>
+      </button>
+
+      <button type="button" onclick="switchTab('master')" data-tab="master" title="Master"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+        </svg>
+        <span class="sidebar-label truncate">Master</span>
+      </button>
+
+      <button type="button" onclick="switchTab('recipes')" data-tab="recipes" title="Resep & HPP"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+        <span class="sidebar-label truncate">Resep & HPP</span>
+      </button>
+
+      <button type="button" onclick="switchTab('menu_eng')" data-tab="menu_eng" title="Menu Eng"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-700 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+        </svg>
+        <span class="sidebar-label truncate">Menu Eng</span>
+      </button>
+    </div>
+
+    <div class="p-2.5 border-t border-stone-100">
+      <button type="button" onclick="openSettingsModal()" title="Pengaturan"
+        class="sidebar-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-zinc-600 hover:bg-stone-100">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span class="sidebar-label truncate">Pengaturan</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content Container -->
+  <div id="contentShell" class="md:pl-60 transition-all duration-200">
+    <main id="mainContent" class="max-w-5xl mx-auto px-3.5 pt-3.5 pb-28">
+      <div class="text-center py-16 text-zinc-400 text-sm font-medium">Memuat sistem operasional bar...</div>
+    </main>
+  </div>
+
+  <!-- Reusable Bottom-Sheet / Dialog Modal -->
   <div id="modalOverlay" onclick="if(event.target===this) closeModal()"
-    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] hidden items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border-t border-stone-200">
+    class="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-[2px] hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden border border-stone-200">
       <div class="pt-2 pb-1 flex justify-center sm:hidden bg-stone-50">
         <div class="w-10 h-1 rounded-full bg-stone-300"></div>
       </div>
       <div class="px-4 py-2.5 border-b border-stone-200 flex items-center justify-between bg-stone-50">
-        <h3 id="modalTitle" class="font-extrabold text-sm text-stone-900">Form</h3>
+        <h3 id="modalTitle" class="font-bold text-sm text-zinc-900">Form</h3>
         <button onclick="closeModal()"
-          class="w-8 h-8 rounded-full bg-stone-200/80 hover:bg-stone-300 text-stone-700 font-bold text-xs flex items-center justify-center active:scale-95">
+          class="w-8 h-8 rounded-full bg-stone-200/80 hover:bg-stone-300 text-zinc-700 font-bold text-xs flex items-center justify-center active:scale-95">
           ✕
         </button>
       </div>
@@ -83,35 +233,8 @@
 
   <!-- Toast Notification -->
   <div id="toastBox"
-    class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-stone-900/95 text-white text-xs font-bold shadow-xl border border-white/10 whitespace-nowrap">
+    class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-zinc-900/95 text-white text-xs font-semibold shadow-xl border border-white/10 whitespace-nowrap">
   </div>
-
-  <!-- Bottom Navigation (Raised above Netlify/Safari safe area) -->
-  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-lg pt-1.5 px-1.5"
-    style="padding-bottom: calc(3.25rem + env(safe-area-inset-bottom, 0px));">
-    <div class="max-w-3xl mx-auto grid grid-cols-5 gap-1 text-center">
-      <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-amber-700 font-bold">
-        <span class="text-base leading-none">🏠</span>
-        <span class="text-[10px] mt-1">Home</span>
-      </button>
-      <button onclick="switchTab('daily')" data-tab="daily" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-stone-500">
-        <span class="text-base leading-none">📦</span>
-        <span class="text-[10px] mt-1">Daily Inv</span>
-      </button>
-      <button onclick="switchTab('parstock')" data-tab="parstock" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-stone-500">
-        <span class="text-base leading-none">⚠️</span>
-        <span class="text-[10px] mt-1">Par Stock</span>
-      </button>
-      <button onclick="switchTab('po')" data-tab="po" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-stone-500">
-        <span class="text-base leading-none">🛒</span>
-        <span class="text-[10px] mt-1">PO &amp; Vendor</span>
-      </button>
-      <button onclick="switchTab('master')" data-tab="master" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-stone-500">
-        <span class="text-base leading-none">🧪</span>
-        <span class="text-[10px] mt-1">Master &amp; HPP</span>
-      </button>
-    </div>
-  </nav>
 
   <!-- Config & Modular Scripts -->
   <script src="config.js"></script>
