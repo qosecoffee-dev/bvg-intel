@@ -251,7 +251,7 @@ function onDailyCellInput(ingId, field, rawVal) {
     clEl.className = `w-full px-2 py-2 rounded-xl border text-xs font-extrabold text-right ${
       cl < 0
         ? 'bg-rose-50 border-rose-300 text-rose-700'
-        : 'bg-stone-100/90 border-stone-200 text-stone-900'
+        : 'bg-stone-100/90 border-stone-200 text-zinc-900'
     }`;
   }
 
@@ -286,14 +286,14 @@ function buildDailyListHtml() {
   if (filtered.length === 0) {
     return `
       <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-200 space-y-2">
-        <p class="text-xs text-stone-500">
+        <p class="text-xs text-zinc-500">
           ${STATE.dailyOnlyActive
             ? 'Belum ada bahan dengan mutasi IN, OUT, atau Waste pada tanggal ini.'
             : 'Tidak ada bahan baku yang cocok dengan filter pencarian.'}
         </p>
         ${STATE.dailyOnlyActive ? `
           <button type="button" onclick="STATE.dailyOnlyActive=false; renderCurrentTab();"
-            class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-[11px] font-bold">
+            class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">
             Tampilkan Semua Bahan
           </button>
         ` : ''}
@@ -328,17 +328,17 @@ function buildDailyListHtml() {
         <div class="flex items-start justify-between gap-2 mb-2.5">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(ing.subCategory)}</span>
+              <span class="text-[10px] font-bold text-zinc-400">#${idx + 1}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 font-semibold">${escHtml(ing.subCategory)}</span>
               <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold">${escHtml(ing.unit)}</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded-md ${rec.prevCl < 0 ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-stone-700'} font-bold">
+              <span class="text-[10px] px-1.5 py-0.5 rounded-md ${rec.prevCl < 0 ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-zinc-700'} font-bold">
                 Awal: ${formatNum(rec.prevCl)}
               </span>
             </div>
-            <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
+            <h3 class="text-xs font-bold text-zinc-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
           </div>
           ${picBadgeLabel ? `
-            <span class="text-[9px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold shrink-0 max-w-[45%] truncate" title="${escHtml(picBadgeLabel)}">
+            <span class="text-[9px] px-2 py-0.5 rounded-full bg-stone-100 text-zinc-600 font-semibold shrink-0 max-w-[45%] truncate" title="${escHtml(picBadgeLabel)}">
               👤 ${escHtml(picBadgeLabel)}
             </span>
           ` : ''}
@@ -350,11 +350,11 @@ function buildDailyListHtml() {
             <input id="dailyInp_inQty_${escHtml(ing.id)}" type="number" step="any" inputmode="decimal"
               value="${hasActivity && rec.inQty !== 0 ? rec.inQty : ''}" placeholder="0"
               oninput="onDailyCellInput('${escHtml(ing.id)}', 'inQty', this.value)"
-              class="w-full px-2 py-2 rounded-xl border border-emerald-300/90 bg-emerald-50/30 text-xs font-bold text-right text-stone-900 focus:border-emerald-600 focus:bg-white focus:outline-none" />
+              class="w-full px-2 py-2 rounded-xl border border-emerald-300/90 bg-emerald-50/30 text-xs font-bold text-right text-zinc-900 focus:border-emerald-600 focus:bg-white focus:outline-none" />
             ${useStepper ? `
               <div class="grid grid-cols-2 gap-1 mt-1">
                 <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'inQty', -1)"
-                  class="py-0.5 rounded-lg bg-stone-100 text-stone-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
+                  class="py-0.5 rounded-lg bg-stone-100 text-zinc-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
                 <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'inQty', 1)"
                   class="py-0.5 rounded-lg bg-emerald-100/80 text-emerald-800 text-[10px] font-extrabold active:bg-emerald-200">+</button>
               </div>
@@ -380,7 +380,7 @@ function buildDailyListHtml() {
             ${useStepper ? `
               <div class="grid grid-cols-2 gap-1 mt-1">
                 <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'wasteQty', -1)"
-                  class="py-0.5 rounded-lg bg-stone-100 text-stone-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
+                  class="py-0.5 rounded-lg bg-stone-100 text-zinc-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
                 <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'wasteQty', 1)"
                   class="py-0.5 rounded-lg bg-rose-100/80 text-rose-800 text-[10px] font-extrabold active:bg-rose-200">+</button>
               </div>
@@ -388,12 +388,12 @@ function buildDailyListHtml() {
           </div>
 
           <div>
-            <label class="block text-[9px] font-extrabold text-stone-500 uppercase mb-1 text-right">CL (Sisa)</label>
+            <label class="block text-[9px] font-extrabold text-zinc-500 uppercase mb-1 text-right">CL (Sisa)</label>
             <div id="dailyCl_${escHtml(ing.id)}"
               class="w-full px-2 py-2 rounded-xl border text-xs font-extrabold text-right ${
                 isNeg
                   ? 'bg-rose-50 border-rose-300 text-rose-700'
-                  : 'bg-stone-100/90 border-stone-200 text-stone-900'
+                  : 'bg-stone-100/90 border-stone-200 text-zinc-900'
               }">
               ${formatNum(rec.clQty)}
             </div>
@@ -476,7 +476,7 @@ function buildDailySalesListHtml() {
   if (filtered.length === 0) {
     return `
       <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-200">
-        <p class="text-xs text-stone-500">Tidak ada menu yang cocok dengan filter pencarian.</p>
+        <p class="text-xs text-zinc-500">Tidak ada menu yang cocok dengan filter pencarian.</p>
       </div>
     `;
   }
@@ -494,16 +494,16 @@ function buildDailySalesListHtml() {
         <div class="flex items-center justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(rcp.category || 'Menu')}</span>
+              <span class="text-[10px] font-bold text-zinc-400">#${idx + 1}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 font-semibold">${escHtml(rcp.category || 'Menu')}</span>
               <span class="text-[10px] px-1.5 py-0.5 rounded-md ${
                 ingCount > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-rose-50 text-rose-700'
               } font-bold">
                 ${ingCount > 0 ? `${ingCount} bahan resep` : '⚠️ Tanpa resep'}
               </span>
             </div>
-            <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(rcp.name)}</h3>
-            <p class="text-[10px] text-stone-500 mt-0.5">
+            <h3 class="text-xs font-bold text-zinc-900 mt-1 leading-snug">${escHtml(rcp.name)}</h3>
+            <p class="text-[10px] text-zinc-500 mt-0.5">
               ${formatRp(rcp.sellingPrice || 0)}
               ${savedInfo && savedInfo.picName ? ` • Input: <b>${escHtml(savedInfo.picName)}</b>` : ''}
             </p>
@@ -513,11 +513,11 @@ function buildDailySalesListHtml() {
             <label class="block text-[9px] font-extrabold text-indigo-700 uppercase text-right mb-1">Qty Terjual</label>
             <div class="flex items-center gap-1">
               <button type="button" onclick="stepDailySalesInput('${escHtml(rcp.id)}', -1)"
-                class="w-7 h-8 rounded-xl bg-stone-100 text-stone-700 text-xs font-extrabold active:bg-stone-200 shrink-0">-</button>
+                class="w-7 h-8 rounded-xl bg-stone-100 text-zinc-700 text-xs font-extrabold active:bg-stone-200 shrink-0">-</button>
               <input id="dailySalesInp_${escHtml(rcp.id)}" type="number" min="0" step="1" inputmode="numeric"
                 value="${qty > 0 ? qty : ''}" placeholder="0"
                 oninput="onDailySalesInput('${escHtml(rcp.id)}', this.value)"
-                class="w-full px-1.5 py-1.5 rounded-xl border border-indigo-300 bg-indigo-50/30 text-xs font-extrabold text-center text-stone-900 focus:border-indigo-600 focus:bg-white focus:outline-none" />
+                class="w-full px-1.5 py-1.5 rounded-xl border border-indigo-300 bg-indigo-50/30 text-xs font-extrabold text-center text-zinc-900 focus:border-indigo-600 focus:bg-white focus:outline-none" />
               <button type="button" onclick="stepDailySalesInput('${escHtml(rcp.id)}', 1)"
                 class="w-7 h-8 rounded-xl bg-indigo-100 text-indigo-800 text-xs font-extrabold active:bg-indigo-200 shrink-0">+</button>
             </div>
@@ -566,8 +566,8 @@ function renderDailyTab(main) {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-extrabold text-stone-900">📋 Daily Inventory Bar</h2>
-          <p class="text-[10px] text-stone-500">CL = Awal + IN - OUT (POS) - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-stone-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
+          <h2 class="text-sm font-bold text-zinc-900">Daily Inventory Bar</h2>
+          <p class="text-[10px] text-zinc-500">CL = Awal + IN - OUT (POS) - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-zinc-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="dailyDirtyBadge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
@@ -576,7 +576,7 @@ function renderDailyTab(main) {
             ${dirtyCount > 0 ? `${dirtyCount} diubah` : '✓ Tersinkron'}
           </span>
           <button type="button" onclick="STATE.dailyFilterOpen=!STATE.dailyFilterOpen; renderCurrentTab();"
-            class="px-2 py-1 rounded-lg bg-stone-100 text-stone-700 text-[10px] font-bold">
+            class="px-2 py-1 rounded-lg bg-stone-100 text-zinc-700 text-[10px] font-bold">
             ${STATE.dailyFilterOpen ? '▲ Tutup' : '▼ Filter'}
           </button>
         </div>
@@ -585,17 +585,17 @@ function renderDailyTab(main) {
       <!-- Pengalih Mode: Stok Bahan (IN/Waste) vs Penjualan Menu (Auto-OUT) -->
       <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
         <button type="button" onclick="STATE.dailySubMode='stock'; renderCurrentTab();"
-          class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${
-            !isSalesMode ? 'bg-stone-900 text-white shadow-sm' : 'text-stone-600'
+          class="py-2 px-2 rounded-xl text-[11px] font-bold transition ${
+            !isSalesMode ? 'bg-zinc-900 text-white shadow-sm' : 'text-zinc-600'
           }">
-          📦 Stok Bahan (IN & Waste)
+          Stok Bahan (IN & Waste)
         </button>
         <button type="button" onclick="STATE.dailySubMode='sales'; renderCurrentTab();"
-          class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1.5 ${
-            isSalesMode ? 'bg-indigo-600 text-white shadow-sm' : 'text-stone-600'
+          class="py-2 px-2 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5 ${
+            isSalesMode ? 'bg-indigo-600 text-white shadow-sm' : 'text-zinc-600'
           }">
-          <span>🧾 Penjualan Menu</span>
-          <span id="dailySalesTotalCupBadge" class="px-1.5 py-0.2 rounded-full text-[9px] ${
+          <span>Penjualan Menu</span>
+          <span id="dailySalesTotalCupBadge" class="px-1.5 py-0.5 rounded-full text-[9px] ${
             isSalesMode ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
           }">${formatNum(totalCupSold)} cup</span>
         </button>
@@ -633,19 +633,19 @@ function renderDailyTab(main) {
                 placeholder="Cari nama bahan..."
                 class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
               <button type="button" onclick="STATE.dailySearch=''; const el=document.getElementById('dailySearchInput'); if(el) el.value=''; updateDailyListOnly();"
-                class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
+                class="absolute right-2 text-zinc-400 text-xs font-bold">✕</button>
             </div>
             <button type="button" onclick="STATE.dailyOnlyActive=!STATE.dailyOnlyActive; renderCurrentTab();"
               class="px-2.5 py-1.5 rounded-xl text-[10px] font-bold shrink-0 border ${
                 STATE.dailyOnlyActive
                   ? 'bg-amber-600 text-white border-amber-600'
-                  : 'bg-stone-50 text-stone-700 border-stone-200'
+                  : 'bg-stone-50 text-zinc-700 border-stone-200'
               }">
               ${STATE.dailyOnlyActive ? '✓ Ada Mutasi' : 'Ada Mutasi'}
             </button>
             <button type="button" onclick="downloadDailyPdf()" title="Download PDF Harian"
-              class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
-              📄 PDF
+              class="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
+              PDF
             </button>
           </div>
 
@@ -653,7 +653,7 @@ function renderDailyTab(main) {
             ${['ALL', ...SUB_CATEGORIES].map(cat => `
               <button onclick="STATE.dailyCatFilter='${cat}'; renderCurrentTab();"
                 class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                  STATE.dailyCatFilter === cat ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'
+                  STATE.dailyCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'
                 }">
                 ${cat === 'ALL' ? 'Semua' : cat}
               </button>
@@ -667,11 +667,11 @@ function renderDailyTab(main) {
                 placeholder="Cari nama menu terjual..."
                 class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-indigo-600 focus:outline-none" />
               <button type="button" onclick="STATE.dailySalesSearch=''; const el=document.getElementById('dailySalesSearchInput'); if(el) el.value=''; updateDailySalesListOnly();"
-                class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
+                class="absolute right-2 text-zinc-400 text-xs font-bold">✕</button>
             </div>
             <button type="button" onclick="downloadDailyPdf()" title="Download PDF Harian"
-              class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
-              📄 PDF
+              class="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
+              PDF
             </button>
           </div>
 
@@ -679,7 +679,7 @@ function renderDailyTab(main) {
             ${recipeCats.map(cat => `
               <button onclick="STATE.dailySalesCatFilter='${escHtml(cat)}'; renderCurrentTab();"
                 class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                  STATE.dailySalesCatFilter === cat ? 'bg-indigo-600 text-white' : 'bg-stone-100 text-stone-600'
+                  STATE.dailySalesCatFilter === cat ? 'bg-indigo-600 text-white' : 'bg-stone-100 text-zinc-600'
                 }">
                 ${cat === 'ALL' ? 'Semua Menu' : escHtml(cat)}
               </button>
@@ -694,11 +694,11 @@ function renderDailyTab(main) {
         ${buildDailyListHtml()}
       </section>
 
-      <section id="dailyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
+      <section id="dailyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-14">
         ${renderPicPinBoxHtml('dailyAuth', 'PIC Penginput IN & Waste Harian')}
         <button onclick="submitDailyInventoryBatch()"
-          class="w-full py-3 rounded-2xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
-          💾 Simpan IN & Waste (${STATE.selectedDate})
+          class="w-full py-3 rounded-2xl bg-amber-600 text-white font-bold text-xs shadow-sm active:scale-95">
+          Simpan IN & Waste (${STATE.selectedDate})
         </button>
       </section>
     ` : `
@@ -710,23 +710,23 @@ function renderDailyTab(main) {
         ${buildDailySalesListHtml()}
       </section>
 
-      <section id="dailySalesAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
+      <section id="dailySalesAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-14">
         ${renderPicPinBoxHtml('dailySalesAuth', 'PIC Penginput Penjualan Menu')}
         <button onclick="submitDailyMenuSalesBatch()"
-          class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-extrabold text-xs shadow-md active:scale-95">
-          🤖 Simpan Penjualan & Potong Stok Otomatis (${STATE.selectedDate})
+          class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-xs shadow-sm active:scale-95">
+          Simpan Penjualan & Potong Stok Otomatis (${STATE.selectedDate})
         </button>
       </section>
     `}
 
     <!-- Sticky Bottom Bar saat ada draft perubahan -->
-    <div id="dailyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-16 left-0 right-0 z-40 px-3 pointer-events-none">
-      <div class="max-w-lg mx-auto bg-stone-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
+    <div id="dailyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-5 left-0 right-0 z-20 px-3 pointer-events-none">
+      <div class="max-w-lg mx-auto bg-zinc-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
         <span id="dailyStickyCount" class="text-[11px] font-bold text-amber-300">
           ${isSalesMode ? `${dirtyCount} menu siap dipotong ke stok` : `${dirtyCount} bahan siap disimpan`}
         </span>
         <button type="button" onclick="scrollToDailyAuthSection()"
-          class="px-3 py-1.5 rounded-xl ${isSalesMode ? 'bg-indigo-600' : 'bg-amber-600'} text-white text-[11px] font-extrabold active:scale-95">
+          class="px-3 py-1.5 rounded-xl ${isSalesMode ? 'bg-indigo-600' : 'bg-amber-600'} text-white text-[11px] font-bold active:scale-95">
           Verifikasi & Simpan ↓
         </button>
       </div>
@@ -890,7 +890,7 @@ function onMonthlySoInput(ingId, rawVal) {
   if (selEl) {
     selEl.textContent = hasSo ? formatNum(selisih) : '-';
     selEl.className = `font-extrabold ${
-      !hasSo ? 'text-stone-400' : (selisih < 0 ? 'text-rose-600' : (selisih > 0 ? 'text-amber-700' : 'text-emerald-700'))
+      !hasSo ? 'text-zinc-400' : (selisih < 0 ? 'text-rose-600' : (selisih > 0 ? 'text-amber-700' : 'text-emerald-700'))
     }`;
   }
 
@@ -910,7 +910,7 @@ function onMonthlySoInput(ingId, rawVal) {
   const isOver = grandTotal > 20000000;
   if (grandEl) {
     grandEl.textContent = formatRp(grandTotal);
-    grandEl.className = `text-base font-extrabold ${isOver ? 'text-rose-600' : 'text-emerald-700'}`;
+    grandEl.className = `text-base font-bold ${isOver ? 'text-rose-600' : 'text-emerald-700'}`;
   }
   if (hintEl) {
     hintEl.textContent = isOver
@@ -945,14 +945,14 @@ function buildMonthlyListHtml() {
   if (filtered.length === 0) {
     return `
       <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-200 space-y-2">
-        <p class="text-xs text-stone-500">
+        <p class="text-xs text-zinc-500">
           ${STATE.monthlyOnlyActive
             ? 'Belum ada bahan dengan mutasi atau SO pada periode ini.'
             : 'Tidak ada bahan baku yang cocok dengan pencarian.'}
         </p>
         ${STATE.monthlyOnlyActive ? `
           <button type="button" onclick="STATE.monthlyOnlyActive=false; renderCurrentTab();"
-            class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-[11px] font-bold">
+            class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">
             Tampilkan Semua Bahan
           </button>
         ` : ''}
@@ -977,46 +977,46 @@ function buildMonthlyListHtml() {
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(ing.subCategory)}</span>
-              <span class="text-[10px] text-stone-400 font-semibold">${escHtml(ing.unit)}</span>
+              <span class="text-[10px] font-bold text-zinc-400">#${idx + 1}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 font-semibold">${escHtml(ing.subCategory)}</span>
+              <span class="text-[10px] text-zinc-400 font-semibold">${escHtml(ing.unit)}</span>
             </div>
-            <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
+            <h3 class="text-xs font-bold text-zinc-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
           </div>
           <div class="w-24 shrink-0">
             <label class="block text-[9px] font-extrabold text-amber-800 uppercase text-right mb-0.5">SO Fisik (${escHtml(ing.unit)})</label>
             <input type="number" step="any" inputmode="decimal"
               value="${hasSo ? activeSo : ''}" placeholder="-"
               oninput="onMonthlySoInput('${escHtml(ing.id)}', this.value)"
-              class="w-full px-2 py-1.5 rounded-xl border border-amber-400 bg-amber-50/50 text-xs font-extrabold text-right text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none" />
+              class="w-full px-2 py-1.5 rounded-xl border border-amber-400 bg-amber-50/50 text-xs font-extrabold text-right text-zinc-900 focus:border-amber-600 focus:bg-white focus:outline-none" />
           </div>
         </div>
 
         <div class="grid grid-cols-4 gap-1.5 pt-2 border-t border-stone-100 text-[11px]">
           <div class="px-2 py-1 rounded-lg bg-emerald-50/60">
             <span class="text-[9px] text-emerald-800 block font-bold">Total IN</span>
-            <b class="text-stone-900">${formatNum(s.totalIn)}</b>
+            <b class="text-zinc-900">${formatNum(s.totalIn)}</b>
           </div>
           <div class="px-2 py-1 rounded-lg bg-amber-50/60">
             <span class="text-[9px] text-amber-800 block font-bold">Total OUT</span>
-            <b class="text-stone-900">${formatNum(s.totalOut)}</b>
+            <b class="text-zinc-900">${formatNum(s.totalOut)}</b>
           </div>
           <div class="px-2 py-1 rounded-lg bg-rose-50/70">
             <span class="text-[9px] text-rose-800 block font-bold">Total Waste</span>
             <b class="text-rose-700">${formatNum(s.totalWaste)}</b>
           </div>
           <div class="px-2 py-1 rounded-lg ${isNegCl ? 'bg-rose-100/80' : 'bg-stone-100'}">
-            <span class="text-[9px] text-stone-600 block font-bold">Total CL</span>
-            <b class="${isNegCl ? 'text-rose-700' : 'text-stone-900'}">${formatNum(s.totalCl)}</b>
+            <span class="text-[9px] text-zinc-600 block font-bold">Total CL</span>
+            <b class="${isNegCl ? 'text-rose-700' : 'text-zinc-900'}">${formatNum(s.totalCl)}</b>
           </div>
         </div>
 
         <div class="flex items-center justify-between text-[10px] pt-0.5">
           <div class="flex items-center gap-3">
-            <span class="text-stone-500">Selisih: <b id="monthlySelisih_${escHtml(ing.id)}" class="font-extrabold ${
-              !hasSo ? 'text-stone-400' : (s.selisih < 0 ? 'text-rose-600' : (s.selisih > 0 ? 'text-amber-700' : 'text-emerald-700'))
+            <span class="text-zinc-500">Selisih: <b id="monthlySelisih_${escHtml(ing.id)}" class="font-extrabold ${
+              !hasSo ? 'text-zinc-400' : (s.selisih < 0 ? 'text-rose-600' : (s.selisih > 0 ? 'text-amber-700' : 'text-emerald-700'))
             }">${hasSo ? formatNum(s.selisih) : '-'}</b></span>
-            <span class="text-stone-500">Val SO: <b id="monthlyValSo_${escHtml(ing.id)}" class="text-stone-900">${formatRp(s.valueSo)}</b></span>
+            <span class="text-zinc-500">Val SO: <b id="monthlyValSo_${escHtml(ing.id)}" class="text-zinc-900">${formatRp(s.valueSo)}</b></span>
           </div>
           <button type="button" id="monthlyArrow_${escHtml(ing.id)}" onclick="toggleMonthlyDetailCard('${escHtml(ing.id)}')"
             class="text-amber-800 font-bold">
@@ -1071,15 +1071,15 @@ function renderMonthlyTab(main) {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-extrabold text-stone-900">📊 Rekap Bulanan & SO</h2>
-          <p class="text-[10px] text-stone-500">Periode ${mKey} ${lastSoLog ? `• SO: <b class="text-stone-700">${escHtml(lastSoLog.picName)}</b>` : ''}</p>
+          <h2 class="text-sm font-bold text-zinc-900">Rekap Bulanan & SO</h2>
+          <p class="text-[10px] text-zinc-500">Periode ${mKey} ${lastSoLog ? `• SO: <b class="text-zinc-700">${escHtml(lastSoLog.picName)}</b>` : ''}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="downloadMonthlyPdf()" class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold active:scale-95">
-            📄 PDF
+          <button onclick="downloadMonthlyPdf()" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white text-[10px] font-bold active:scale-95">
+            PDF
           </button>
           <button type="button" onclick="STATE.monthlyFilterOpen=!STATE.monthlyFilterOpen; renderCurrentTab();"
-            class="px-2 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-[10px] font-bold">
+            class="px-2 py-1.5 rounded-xl bg-stone-100 text-zinc-700 text-[10px] font-bold">
             ${STATE.monthlyFilterOpen ? '▲' : '▼ Filter'}
           </button>
         </div>
@@ -1087,8 +1087,8 @@ function renderMonthlyTab(main) {
 
       <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
         <div class="flex items-center justify-between">
-          <span class="text-[11px] font-bold text-stone-600">Total Value Stok Fisik (SO):</span>
-          <span id="monthlyGrandValSo" class="text-base font-extrabold ${isOver ? 'text-rose-600' : 'text-emerald-700'}">
+          <span class="text-[11px] font-bold text-zinc-600">Total Value Stok Fisik (SO):</span>
+          <span id="monthlyGrandValSo" class="text-base font-bold ${isOver ? 'text-rose-600' : 'text-emerald-700'}">
             ${formatRp(grandValueSo)}
           </span>
         </div>
@@ -1097,11 +1097,11 @@ function renderMonthlyTab(main) {
         </p>
         <div class="grid grid-cols-2 gap-2 pt-1.5 border-t border-stone-200 text-[11px]">
           <div>
-            <span class="text-[10px] text-stone-500 block">Total Pemakaian Bar</span>
+            <span class="text-[10px] text-zinc-500 block">Total Pemakaian Bar</span>
             <b class="text-amber-900">${formatRp(grandPemakaian)}</b>
           </div>
           <div>
-            <span class="text-[10px] text-stone-500 block">Total Waste Bar</span>
+            <span class="text-[10px] text-zinc-500 block">Total Waste Bar</span>
             <b class="text-rose-700">${formatRp(grandWasteRp)}</b>
           </div>
         </div>
@@ -1131,13 +1131,13 @@ function renderMonthlyTab(main) {
               placeholder="Cari nama bahan baku..."
               class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
             <button type="button" onclick="STATE.monthlySearch=''; const el=document.getElementById('monthlySearchInput'); if(el) el.value=''; updateMonthlyListOnly();"
-              class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
+              class="absolute right-2 text-zinc-400 text-xs font-bold">✕</button>
           </div>
           <button type="button" onclick="STATE.monthlyOnlyActive=!STATE.monthlyOnlyActive; renderCurrentTab();"
             class="px-2.5 py-1.5 rounded-xl text-[10px] font-bold shrink-0 border ${
               STATE.monthlyOnlyActive
                 ? 'bg-amber-600 text-white border-amber-600'
-                : 'bg-stone-50 text-stone-700 border-stone-200'
+                : 'bg-stone-50 text-zinc-700 border-stone-200'
             }">
             ${STATE.monthlyOnlyActive ? '✓ Ada Mutasi' : 'Ada Mutasi'}
           </button>
@@ -1147,7 +1147,7 @@ function renderMonthlyTab(main) {
           ${['ALL', ...SUB_CATEGORIES].map(cat => `
             <button onclick="STATE.monthlyCatFilter='${cat}'; renderCurrentTab();"
               class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                STATE.monthlyCatFilter === cat ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'
+                STATE.monthlyCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'
               }">
               ${cat === 'ALL' ? 'Semua' : cat}
             </button>
@@ -1160,19 +1160,19 @@ function renderMonthlyTab(main) {
       ${buildMonthlyListHtml()}
     </section>
 
-    <section id="monthlyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
+    <section id="monthlyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-14">
       ${renderPicPinBoxHtml('monthlyAuth', 'PIC Penginput Stock Opname (SO)')}
       <button onclick="submitMonthlyAuditBatch()"
-        class="w-full py-3 rounded-2xl bg-stone-900 text-white font-extrabold text-xs shadow-md active:scale-95">
-        💾 Simpan Stock Opname (${mKey})
+        class="w-full py-3 rounded-2xl bg-zinc-900 text-white font-bold text-xs shadow-sm active:scale-95">
+        Simpan Stock Opname (${mKey})
       </button>
     </section>
 
-    <div id="monthlyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-16 left-0 right-0 z-40 px-3 pointer-events-none">
-      <div class="max-w-lg mx-auto bg-stone-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
+    <div id="monthlyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-5 left-0 right-0 z-20 px-3 pointer-events-none">
+      <div class="max-w-lg mx-auto bg-zinc-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
         <span id="monthlyStickyCount" class="text-[11px] font-bold text-amber-300">${dirtyCount} angka SO siap disimpan</span>
         <button type="button" onclick="scrollToMonthlyAuthSection()"
-          class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-extrabold active:scale-95">
+          class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-bold active:scale-95">
           Verifikasi & Simpan ↓
         </button>
       </div>
