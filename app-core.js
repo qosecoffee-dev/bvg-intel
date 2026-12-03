@@ -22,6 +22,34 @@ function getLocalTodayStr() {
   return `${y}-${m}-${d}`;
 }
 
+function normalizeDateToLocalYmd(raw) {
+  if (!raw) return '';
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
+  }
+  const s = String(raw).trim();
+  if (!s) return '';
+
+  if (s.includes('T')) {
+    const dt = new Date(s);
+    if (!isNaN(dt.getTime())) {
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+  }
+
+  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (m) {
+    return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+  }
+
+  m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (m) {
+    return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+  }
+
+  return s.slice(0, 10);
+}
+
 function getFormattedNowId() {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
@@ -102,6 +130,7 @@ const STATE = {
   menuEngCat: 'ALL',
   menuEngQuad: 'ALL',
   menuEngSearch: '',
+  pastryStatusFilter: 'ALL',
   selectedPic: localStorage.getItem('qose_last_pic') || '',
   lastSyncTime: savedSyncMeta.time,
   lastSyncOk: savedSyncMeta.ok,
@@ -143,6 +172,44 @@ function getAllIngredientCategories() {
     if (c) set.add(c);
   });
   return Array.from(set);
+}
+
+// Normalisasi seluruh baris mutasi harian dari Google Sheets agar terbaca konsisten
+function normalizeAllDailyRows() {
+  const idByName = {};
+  const nameById = {};
+  (STATE.ingredients || []).forEach(ing => {
+    const id = String(ing.id || '').trim();
+    const nm = String(ing.name || '').trim();
+    if (id) nameById[id] = nm;
+    if (nm) idByName[nm.toLowerCase()] = id;
+  });
+
+  STATE.invDaily = (STATE.invDaily || []).map(r => {
+    const rawDate = r.date ?? r.tanggal ?? r.Tanggal ?? r.tgl ?? r.Date ?? '';
+    const date = normalizeDateToLocalYmd(rawDate);
+    let ingId = String(r.ingId ?? r.ingredientId ?? r.idBahan ?? r.id_bahan ?? r.kode ?? r.id ?? '').trim();
+    let ingName = String(r.ingName ?? r.namaBahan ?? r.nama_bahan ?? r.bahan ?? r.name ?? r['Nama Bahan'] ?? '').trim();
+
+    if (!ingId && ingName && idByName[ingName.toLowerCase()]) {
+      ingId = idByName[ingName.toLowerCase()];
+    }
+    if (!ingName && ingId && nameById[ingId]) {
+      ingName = nameById[ingId];
+    }
+
+    return {
+      ...r,
+      date,
+      ingId,
+      ingName,
+      inQty: Number(r.inQty ?? r.in ?? r.IN ?? r.masuk ?? r.Masuk ?? 0) || 0,
+      outQty: Number(r.outQty ?? r.out ?? r.OUT ?? r.keluar ?? r.Keluar ?? 0) || 0,
+      wasteQty: Number(r.wasteQty ?? r.waste ?? r.WASTE ?? r.rusak ?? r.Waste ?? 0) || 0,
+      picName: String(r.picName ?? r.pic ?? r.PIC ?? r.namaPic ?? '').trim(),
+      updatedAt: String(r.updatedAt ?? r.timestamp ?? r.Timestamp ?? '').trim()
+    };
+  }).filter(r => r.date !== '');
 }
 
 // ==================== SIDEBAR NAVIGATION HELPERS ====================
@@ -549,11 +616,8 @@ function getIngUnitCost(ing) {
 function extractMonthKeyFromRow(r) {
   const rawM = String(r.monthKey || r.month || '').trim();
   if (/^\d{4}-\d{2}/.test(rawM)) return rawM.slice(0, 7);
-  const rawD = String(r.date || r.tanggal || '').trim();
-  const mIso = rawD.match(/^(\d{4})[-\/](\d{1,2})/);
-  if (mIso) return `${mIso[1]}-${String(mIso[2]).padStart(2, '0')}`;
-  const mDmy = rawD.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
-  if (mDmy) return `${mDmy[3]}-${String(mDmy[2]).padStart(2, '0')}`;
+  const rawD = normalizeDateToLocalYmd(r.date || r.tanggal || '');
+  if (/^\d{4}-\d{2}/.test(rawD)) return rawD.slice(0, 7);
   return '';
 }
 
@@ -592,13 +656,14 @@ function getMonthlySummaryMap(mKey) {
     const rawName = String(r.ingName || r.name || '').trim().toLowerCase();
     const matchedId = idLookup[rawId] || nameLookup[rawName] || rawId;
     if (!matchedId) return;
-    const dStr = String(r.date || '').slice(0, 10) || 'no_date';
-    mergedDaily[`${dStr}__${matchedId}`] = {
-      ingId: matchedId,
-      inQty: Number(r.inQty ?? r.in) || 0,
-      outQty: Number(r.outQty ?? r.out) || 0,
-      wasteQty: Number(r.wasteQty ?? r.waste) || 0
-    };
+    const dStr = normalizeDateToLocalYmd(r.date) || 'no_date';
+    const key = `${dStr}__${matchedId}`;
+    if (!mergedDaily[key]) {
+      mergedDaily[key] = { ingId: matchedId, inQty: 0, outQty: 0, wasteQty: 0 };
+    }
+    mergedDaily[key].inQty += Number(r.inQty ?? r.in) || 0;
+    mergedDaily[key].outQty += Number(r.outQty ?? r.out) || 0;
+    mergedDaily[key].wasteQty += Number(r.wasteQty ?? r.waste) || 0;
   });
 
   Object.keys(STATE.draftDaily).forEach(k => {
@@ -779,6 +844,7 @@ function loadCacheFromLocal() {
     STATE.pastryDisplay = raw.pastryDisplay || [];
     STATE.dailySales = raw.dailySales || [];
     STATE.settings = raw.settings || {};
+    normalizeAllDailyRows();
     return true;
   } catch (e) {
     return false;
@@ -816,7 +882,7 @@ async function loadAllData(silent = false) {
     if (data.status === 'ok') {
       STATE.ingredients = data.ingredients || [];
       STATE.recipes = data.recipes || [];
-      STATE.invDaily = data.invDaily || data.daily || [];
+      STATE.invDaily = data.invDaily || data.daily || data.dailyInv || data.dailyLogs || [];
       STATE.invMonthly = data.invMonthly || data.monthly || [];
       STATE.purchaseOrders = data.purchaseOrders || [];
       STATE.vendors = data.vendors || [];
@@ -824,9 +890,11 @@ async function loadAllData(silent = false) {
       STATE.pastryDisplay = data.pastryDisplay || [];
       STATE.dailySales = data.dailySales || [];
       STATE.settings = data.settings || {};
+      normalizeAllDailyRows();
+
       STATE.lastSyncTime = nowStr;
       STATE.lastSyncOk = true;
-      STATE.lastSyncMsg = `Berhasil (${STATE.ingredients.length} bahan, ${STATE.teamBar.length} PIC)`;
+      STATE.lastSyncMsg = `Berhasil (${STATE.ingredients.length} bahan, ${STATE.invDaily.length} log)`;
       localStorage.setItem('bvg_last_sync_meta', JSON.stringify({ time: nowStr, ok: true, msg: STATE.lastSyncMsg }));
       saveCacheToLocal();
       updateSyncIndicator(false, true);
@@ -894,10 +962,10 @@ function togglePicLogCard(idx) {
 }
 
 function renderPicLogsListHtml() {
-  const targetDate = String(STATE.homeLogDate || getLocalTodayStr()).slice(0, 10);
+  const targetDate = normalizeDateToLocalYmd(STATE.homeLogDate || getLocalTodayStr());
 
   const filteredLogs = STATE.invDaily
-    .filter(r => String(r.picName || '').trim() !== '' && String(r.date || '').slice(0, 10) === targetDate)
+    .filter(r => String(r.picName || '').trim() !== '' && normalizeDateToLocalYmd(r.date) === targetDate)
     .sort((a, b) => parseLogTimestamp(b.updatedAt || b.date) - parseLogTimestamp(a.updatedAt || a.date));
 
   const picGroupsMap = new Map();
@@ -970,6 +1038,75 @@ function renderPicLogsListHtml() {
         `;
       }).join('')}
     </div>
+  `;
+}
+
+function getHomePastryCounts() {
+  const allBatches = Array.isArray(STATE.pastryDisplay) ? STATE.pastryDisplay : [];
+  const active = allBatches.filter(b => String(b.status || '').toUpperCase() === 'ACTIVE' && Number(b.qtyRemaining || 0) > 0);
+  const now = Date.now();
+  let redCount = 0;
+  let yelCount = 0;
+  let grnCount = 0;
+  let totalPcs = 0;
+
+  active.forEach(b => {
+    totalPcs += Number(b.qtyRemaining) || 0;
+    if (typeof evaluatePastryBatch === 'function') {
+      const ev = evaluatePastryBatch(b);
+      if (ev.level === 'RED') redCount++;
+      else if (ev.level === 'YELLOW') yelCount++;
+      else grnCount++;
+    } else {
+      const expMs = new Date(String(b.expiresAt || '').replace(' ', 'T')).getTime() || (now + 86400000);
+      const yelMs = new Date(String(b.yellowAt || '').replace(' ', 'T')).getTime() || expMs;
+      if (now >= expMs) redCount++;
+      else if (now >= yelMs) yelCount++;
+      else grnCount++;
+    }
+  });
+
+  return { redCount, yelCount, grnCount, totalPcs };
+}
+
+function renderHomePastrySummaryHtml() {
+  const { redCount, yelCount, grnCount, totalPcs } = getHomePastryCounts();
+  return `
+    <section id="homePastrySection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3.5 space-y-2">
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-zinc-900">🥐 Pastry & Cake Display</h3>
+        <button type="button" onclick="STATE.pastryStatusFilter='ALL'; switchTab('pastry');"
+          class="text-[10px] font-bold text-amber-700 hover:underline">
+          Kelola Display →
+        </button>
+      </div>
+
+      <div class="grid grid-cols-4 gap-1.5 text-center">
+        <button type="button" onclick="STATE.pastryStatusFilter='RED'; switchTab('pastry');"
+          class="p-2 rounded-xl border bg-rose-50/90 border-rose-200 transition active:scale-95">
+          <div class="text-xs font-extrabold text-rose-700">🔴 ${redCount}</div>
+          <div class="text-[9px] font-bold text-rose-900">Expired</div>
+        </button>
+
+        <button type="button" onclick="STATE.pastryStatusFilter='YELLOW'; switchTab('pastry');"
+          class="p-2 rounded-xl border bg-amber-50/90 border-amber-200 transition active:scale-95">
+          <div class="text-xs font-extrabold text-amber-800">🟡 ${yelCount}</div>
+          <div class="text-[9px] font-bold text-amber-950">Promo B1G1</div>
+        </button>
+
+        <button type="button" onclick="STATE.pastryStatusFilter='GREEN'; switchTab('pastry');"
+          class="p-2 rounded-xl border bg-emerald-50/90 border-emerald-200 transition active:scale-95">
+          <div class="text-xs font-extrabold text-emerald-700">🟢 ${grnCount}</div>
+          <div class="text-[9px] font-bold text-emerald-900">Aman</div>
+        </button>
+
+        <button type="button" onclick="STATE.pastryStatusFilter='ALL'; switchTab('pastry');"
+          class="p-2 rounded-xl border bg-stone-100 border-stone-200 transition active:scale-95">
+          <div class="text-xs font-extrabold text-zinc-900">${formatNum(totalPcs)} pcs</div>
+          <div class="text-[9px] font-bold text-zinc-600">Total Semua</div>
+        </button>
+      </div>
+    </section>
   `;
 }
 
@@ -1059,6 +1196,8 @@ function renderHomeTab(main) {
         </div>
       </div>
     </section>
+
+    ${renderHomePastrySummaryHtml()}
 
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3.5">
       <div class="flex items-center justify-between mb-2.5">
@@ -1528,8 +1667,13 @@ async function deleteRecipeAction(recipeId) {
 }
 
 // ==================== ROUTER & INIT ====================
+function isPastryRoute(tab) {
+  const t = String(tab || '').trim().toLowerCase();
+  return t.includes('pastry') || t === 'display' || t === 'cake';
+}
+
 function switchTab(tab) {
-  STATE.activeTab = tab;
+  STATE.activeTab = isPastryRoute(tab) ? 'pastry' : tab;
   if (tab === 'po') STATE.poSubTab = 'po';
   else if (tab === 'vendor') STATE.poSubTab = 'vendor';
   else if (tab === 'master') STATE.masterSubTab = 'ingredients';
@@ -1547,8 +1691,9 @@ function renderCurrentTab() {
     ? 'menu_eng'
     : (STATE.activeTab === 'master' && STATE.masterSubTab === 'recipes' ? 'recipes' : STATE.activeTab);
 
-  document.querySelectorAll('.sidebar-item[data-tab]').forEach(btn => {
-    const isMatch = btn.getAttribute('data-tab') === activeNavKey;
+  document.querySelectorAll('.sidebar-item[data-tab], [data-tab]').forEach(btn => {
+    const btnTab = btn.getAttribute('data-tab') || '';
+    const isMatch = btnTab === activeNavKey || (isPastryRoute(activeNavKey) && isPastryRoute(btnTab));
     btn.classList.toggle('is-active', isMatch);
   });
 
@@ -1559,7 +1704,7 @@ function renderCurrentTab() {
   else if (STATE.activeTab === 'daily' && typeof renderDailyTab === 'function') renderDailyTab(main);
   else if (STATE.activeTab === 'monthly' && typeof renderMonthlyTab === 'function') renderMonthlyTab(main);
   else if (STATE.activeTab === 'parstock') renderParStockTab(main);
-  else if (STATE.activeTab === 'pastry' && typeof renderPastryTab === 'function') renderPastryTab(main);
+  else if (isPastryRoute(STATE.activeTab) && typeof renderPastryTab === 'function') renderPastryTab(main);
   else if ((STATE.activeTab === 'po' || STATE.activeTab === 'vendor') && typeof renderPoVendorTab === 'function') renderPoVendorTab(main);
   else if (STATE.activeTab === 'recipes' && typeof renderMasterRecipesHtml === 'function') main.innerHTML = renderMasterRecipesHtml();
   else if (STATE.activeTab === 'menu_eng' && typeof renderMenuEngPage === 'function') renderMenuEngPage(main);
