@@ -9,7 +9,11 @@ STATE.pastryDisplay = STATE.pastryDisplay || JSON.parse(localStorage.getItem('bv
 STATE.serverSettings = STATE.serverSettings || JSON.parse(localStorage.getItem('bvg_intel_settings_cache') || '{}');
 STATE.pastryStatusFilter = STATE.pastryStatusFilter || 'ALL';
 
-// Tangkap otomatis data pastryDisplay & settings setiap kali syncAllData() berjalan
+const _escJsPst = typeof escAttrJs === 'function'
+  ? escAttrJs
+  : (str) => escHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
+// Tangkap otomatis data pastryDisplay & settings tanpa mengganggu tab yang sedang aktif diketik
 (function interceptGasSync() {
   if (window._pastryFetchHooked) return;
   window._pastryFetchHooked = true;
@@ -26,7 +30,13 @@ STATE.pastryStatusFilter = STATE.pastryStatusFilter || 'ALL';
             STATE.serverSettings = data.settings || STATE.serverSettings || {};
             localStorage.setItem('bvg_intel_pastry_cache', JSON.stringify(STATE.pastryDisplay));
             localStorage.setItem('bvg_intel_settings_cache', JSON.stringify(STATE.serverSettings));
-            if (typeof renderCurrentTab === 'function') renderCurrentTab();
+
+            const host = document.getElementById('homePastrySection');
+            if (host) {
+              const tmp = document.createElement('div');
+              tmp.innerHTML = buildHomePastrySectionHtml();
+              host.replaceWith(tmp.firstElementChild);
+            }
           }
         }).catch(() => {});
       }
@@ -257,19 +267,19 @@ function buildHomePastrySectionHtml() {
               ${b.notes ? `<p class="text-[10px] text-zinc-500 italic bg-white/60 px-2 py-1 rounded-lg">Catatan: ${escHtml(b.notes)}</p>` : ''}
 
               <div class="grid grid-cols-4 gap-1 pt-1 border-t border-stone-200/70">
-                <button type="button" onclick="openUpdatePastryModal('${escHtml(b.batchId)}', 'PARTIAL')"
+                <button type="button" onclick="openUpdatePastryModal('${_escJsPst(b.batchId)}', 'PARTIAL')"
                   class="py-1.5 px-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-zinc-800 text-[10px] font-bold active:scale-95">
                   - Terjual
                 </button>
-                <button type="button" onclick="openUpdatePastryModal('${escHtml(b.batchId)}', 'SOLD')"
+                <button type="button" onclick="openUpdatePastryModal('${_escJsPst(b.batchId)}', 'SOLD')"
                   class="py-1.5 px-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold active:scale-95">
                   Habis
                 </button>
-                <button type="button" onclick="openUpdatePastryModal('${escHtml(b.batchId)}', 'B1G1')"
+                <button type="button" onclick="openUpdatePastryModal('${_escJsPst(b.batchId)}', 'B1G1')"
                   class="py-1.5 px-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold active:scale-95">
                   B1G1
                 </button>
-                <button type="button" onclick="openUpdatePastryModal('${escHtml(b.batchId)}', 'WASTE')"
+                <button type="button" onclick="openUpdatePastryModal('${_escJsPst(b.batchId)}', 'WASTE')"
                   class="py-1.5 px-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold active:scale-95">
                   Waste
                 </button>
@@ -327,7 +337,7 @@ function buildPastrySearchResultsHtml(queryText = '', selectedId = '') {
     const uD = it.displayUnit || 'Hari';
     const yL = Number(it.yellowLead || 0);
     return `
-      <button type="button" onclick="selectPastrySearchItem('${escHtml(it.id)}')"
+      <button type="button" onclick="selectPastrySearchItem('${_escJsPst(it.id)}')"
         class="w-full text-left px-3 py-2 rounded-xl border transition flex items-center justify-between gap-2 ${
           isSel
             ? 'bg-amber-50 border-amber-500 text-amber-950 font-bold'
@@ -558,7 +568,7 @@ window.openUpdatePastryModal = function (batchId, mode) {
 
       ${renderPicPinBoxHtml('pstUpdAuth', 'PIC Konfirmasi Update')}
 
-      <button id="btnSubmitUpdPastry" type="button" onclick="submitUpdatePastryBatch('${escHtml(batch.batchId)}', '${mode}')"
+      <button id="btnSubmitUpdPastry" type="button" onclick="submitUpdatePastryBatch('${_escJsPst(batch.batchId)}', '${mode}')"
         class="w-full py-3 rounded-2xl ${btnColors[mode] || 'bg-zinc-900'} text-white font-bold text-xs shadow-sm active:scale-95">
         Simpan Update Status
       </button>
@@ -567,10 +577,17 @@ window.openUpdatePastryModal = function (batchId, mode) {
 };
 
 window.submitUpdatePastryBatch = async function (batchId, mode) {
+  const batch = (STATE.pastryDisplay || []).find(b => String(b.batchId) === String(batchId));
   const soldQty = mode === 'PARTIAL' ? (Number(document.getElementById('pstSoldQtyInput')?.value) || 0) : 0;
-  if (mode === 'PARTIAL' && soldQty <= 0) {
-    showToast('Masukkan jumlah pcs terjual > 0');
-    return;
+  if (mode === 'PARTIAL') {
+    if (soldQty <= 0) {
+      showToast('Masukkan jumlah pcs terjual > 0');
+      return;
+    }
+    if (batch && soldQty > Number(batch.qtyRemaining || 0)) {
+      showToast(`Maksimal ${batch.qtyRemaining} pcs sesuai sisa etalase`);
+      return;
+    }
   }
   const notes = (document.getElementById('pstUpdNote')?.value || '').trim();
   const auth = getPicPinValues('pstUpdAuth');
@@ -643,7 +660,7 @@ window.openPastryManagerModal = function (tab = 'config') {
             <div class="p-3 rounded-xl border border-stone-200 bg-white space-y-2 shadow-xs">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] font-bold text-amber-800 uppercase">Edit Nama & Durasi Item</span>
-                <button type="button" onclick="deletePastryMasterItem('${escHtml(it.id)}', '${escHtml(it.name).replace(/'/g, "\\'")}')"
+                <button type="button" onclick="deletePastryMasterItem('${_escJsPst(it.id)}', '${_escJsPst(it.name)}')"
                   class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold active:scale-95">
                   Hapus
                 </button>
@@ -669,7 +686,7 @@ window.openPastryManagerModal = function (tab = 'config') {
                     class="w-full px-2 py-1 rounded-lg border border-stone-300 text-xs font-bold" />
                 </div>
               </div>
-              <button type="button" onclick="saveExistingPastryConfig('${escHtml(it.id)}')"
+              <button type="button" onclick="saveExistingPastryConfig('${_escJsPst(it.id)}')"
                 class="w-full py-1.5 rounded-lg bg-amber-600 text-white text-[11px] font-bold active:scale-95">
                 Simpan Perubahan
               </button>
@@ -781,6 +798,10 @@ window.deletePastryMasterItem = async function (ingId, ingName) {
 window.downloadPastryHistoryPdf = function () {
   const doc = typeof createPdfDoc === 'function' ? createPdfDoc('l') : null;
   if (!doc) return;
+  const todayStr = typeof getLocalTodayStr === 'function'
+    ? getLocalTodayStr()
+    : new Date().toISOString().slice(0, 10);
+
   const rows = (STATE.pastryDisplay || []).map((b, idx) => [
     idx + 1,
     b.ingName,
@@ -799,7 +820,7 @@ window.downloadPastryHistoryPdf = function () {
   doc.text('QOSE COFFEE — LAPORAN DISPLAY PASTRY & CAKE', 12, 14);
   doc.setFontSize(8.5);
   doc.setFont(undefined, 'normal');
-  doc.text(`Dicetak: ${getLocalTodayStr()}   |   Total Batch Tercatat: ${rows.length}`, 12, 20);
+  doc.text(`Dicetak: ${todayStr}   |   Total Batch Tercatat: ${rows.length}`, 12, 20);
 
   doc.autoTable({
     startY: 24,
@@ -810,7 +831,7 @@ window.downloadPastryHistoryPdf = function () {
     headStyles: { fillColor: [28, 25, 23], textColor: 255, fontStyle: 'bold' }
   });
 
-  doc.save(`Laporan-Pastry-Display-Qose-${getLocalTodayStr()}.pdf`);
+  doc.save(`Laporan-Pastry-Display-Qose-${todayStr}.pdf`);
   showToast('PDF Display Pastry berhasil diunduh');
 };
 
@@ -878,35 +899,46 @@ window.submitEmailAlertSettings = async function () {
 
 // ==================== HOOK KE DASHBOARD HOME & PENGATURAN ====================
 (function attachPastryToHomeAndSettings() {
-  const origRenderHome = window.renderHomeTab;
-  window.renderHomeTab = function (main) {
-    if (typeof origRenderHome === 'function') {
-      origRenderHome(main);
+  function applyHooks() {
+    const origRenderHome = window.renderHomeTab;
+    if (typeof origRenderHome === 'function' && !origRenderHome._hasPastryHook) {
+      const wrappedHome = function (main) {
+        origRenderHome(main);
+        if (main && !document.getElementById('homePastrySection')) {
+          const wrapper = document.createElement('div');
+          wrapper.innerHTML = buildHomePastrySectionHtml();
+          const firstChild = main.firstElementChild;
+          if (firstChild && firstChild.nextSibling) {
+            main.insertBefore(wrapper.firstElementChild, firstChild.nextSibling);
+          } else {
+            main.appendChild(wrapper.firstElementChild);
+          }
+        }
+      };
+      wrappedHome._hasPastryHook = true;
+      window.renderHomeTab = wrappedHome;
     }
-    if (main && !document.getElementById('homePastrySection')) {
-      const wrapper = document.createElement('div');
-      wrapper.innerHTML = buildHomePastrySectionHtml();
-      const firstChild = main.firstElementChild;
-      if (firstChild && firstChild.nextSibling) {
-        main.insertBefore(wrapper.firstElementChild, firstChild.nextSibling);
-      } else {
-        main.appendChild(wrapper.firstElementChild);
-      }
-    }
-  };
 
-  const origOpenSettings = window.openSettingsModal;
-  window.openSettingsModal = function () {
-    if (typeof origOpenSettings === 'function') origOpenSettings();
-    const body = document.getElementById('modalBody');
-    if (body && !document.getElementById('btnOpenEmailAlertsFromSettings')) {
-      const btn = document.createElement('button');
-      btn.id = 'btnOpenEmailAlertsFromSettings';
-      btn.type = 'button';
-      btn.className = 'w-full py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-bold text-xs mt-2';
-      btn.textContent = 'Atur 4 Penerima Email Alert (10.00 WIB)';
-      btn.onclick = () => openEmailAlertSettingsModal();
-      body.appendChild(btn);
+    const origOpenSettings = window.openSettingsModal;
+    if (typeof origOpenSettings === 'function' && !origOpenSettings._hasPastryHook) {
+      const wrappedSettings = function () {
+        origOpenSettings();
+        const body = document.getElementById('modalBody');
+        if (body && !document.getElementById('btnOpenEmailAlertsFromSettings')) {
+          const btn = document.createElement('button');
+          btn.id = 'btnOpenEmailAlertsFromSettings';
+          btn.type = 'button';
+          btn.className = 'w-full py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-bold text-xs mt-2';
+          btn.textContent = 'Atur 4 Penerima Email Alert (10.00 WIB)';
+          btn.onclick = () => openEmailAlertSettingsModal();
+          body.appendChild(btn);
+        }
+      };
+      wrappedSettings._hasPastryHook = true;
+      window.openSettingsModal = wrappedSettings;
     }
-  };
+  }
+
+  applyHooks();
+  window.addEventListener('DOMContentLoaded', applyHooks);
 })();
