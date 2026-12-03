@@ -3,10 +3,29 @@ STATE.menuEngCat = STATE.menuEngCat || 'ALL';
 STATE.menuEngQuad = STATE.menuEngQuad || 'ALL';
 STATE.menuEngSearch = STATE.menuEngSearch || '';
 
+if (!STATE.menuEngMonth || !STATE.menuEngYear) {
+  const _todayParts = (typeof getLocalTodayStr === 'function'
+    ? getLocalTodayStr()
+    : new Date().toISOString().slice(0, 10)
+  ).split('-');
+  STATE.menuEngYear = STATE.menuEngYear || _todayParts[0];
+  STATE.menuEngMonth = STATE.menuEngMonth || _todayParts[1];
+}
+
+const _escJsMe = typeof escAttrJs === 'function'
+  ? escAttrJs
+  : (str) => escHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
 const MENU_ENG_MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
+
+function getMenuEngCurrentMonthKey() {
+  return typeof getLocalTodayStr === 'function'
+    ? getLocalTodayStr().slice(0, 7)
+    : new Date().toISOString().slice(0, 7);
+}
 
 function getMenuEngPeriodKey() {
   return `${STATE.menuEngYear}-${STATE.menuEngMonth}`;
@@ -30,7 +49,7 @@ function getSavedMenuSalesMap(periodKey) {
   const store = getAllPeriodMenuSalesStore();
   if (store[pKey]) return store[pKey];
 
-  const curKey = new Date().toISOString().slice(0, 7);
+  const curKey = getMenuEngCurrentMonthKey();
   if (pKey === curKey) {
     try {
       const legacy = JSON.parse(localStorage.getItem('bvg_intel_menu_sales') || 'null');
@@ -50,6 +69,36 @@ function setSavedMenuSales(recipeId, qty, periodKey) {
   } catch (e) {}
 }
 
+function getDailyPosMonthlyAggMap(periodKey) {
+  const pKey = periodKey || getMenuEngPeriodKey();
+  const agg = {};
+  (STATE.dailySales || []).forEach(row => {
+    const dMonth = String(row.date || '').slice(0, 7);
+    if (dMonth === pKey) {
+      const rId = String(row.recipeId || '');
+      if (!rId) return;
+      agg[rId] = (agg[rId] || 0) + (Number(row.soldQty) || 0);
+    }
+  });
+  return agg;
+}
+
+function syncMenuEngFromDailyPos() {
+  const pKey = getMenuEngPeriodKey();
+  const posAgg = getDailyPosMonthlyAggMap(pKey);
+  const keys = Object.keys(posAgg);
+  if (keys.length === 0) {
+    showToast(`Belum ada catatan Penjualan Menu harian pada ${getMenuEngPeriodLabel()}`);
+    return;
+  }
+  keys.forEach(rId => {
+    setSavedMenuSales(rId, posAgg[rId], pKey);
+  });
+  renderCurrentTab();
+  scheduleMenuEngAutoSave();
+  showToast(`Data ${keys.length} menu ditarik dari Penjualan Harian (${getMenuEngPeriodLabel()})`);
+}
+
 function setMenuEngPeriod(monthVal, yearVal) {
   STATE.menuEngMonth = String(monthVal).padStart(2, '0');
   STATE.menuEngYear = String(yearVal);
@@ -59,24 +108,32 @@ function setMenuEngPeriod(monthVal, yearVal) {
 function getMenuEngineeringAnalysis() {
   const pKey = getMenuEngPeriodKey();
   const salesMap = getSavedMenuSalesMap(pKey);
-  const curKey = new Date().toISOString().slice(0, 7);
+  const posAggMap = getDailyPosMonthlyAggMap(pKey);
+  const curKey = getMenuEngCurrentMonthKey();
 
-  const baseList = STATE.recipes.map((raw, idx) => {
-    const r = typeof normalizeRecipe === 'function'
-      ? normalizeRecipe(raw, idx)
-      : {
-          id: String(raw.id || raw.ID || ('rcp_' + idx)),
-          name: String(raw.name || raw['Nama Menu'] || 'Menu'),
-          category: String(raw.category || raw['Kategori'] || 'Signature'),
-          sellingPrice: Number(raw.sellingPrice || raw['Harga Jual'] || 0) || 0,
-          hpp: Number(raw.hpp || raw['HPP'] || 0) || 0
-        };
+  const normalizedList = typeof getNormalizedRecipes === 'function'
+    ? getNormalizedRecipes()
+    : STATE.recipes.map((raw, idx) =>
+        typeof normalizeRecipe === 'function'
+          ? normalizeRecipe(raw, idx)
+          : {
+              id: String(raw.id || raw.ID || ('rcp_' + idx)),
+              name: String(raw.name || raw['Nama Menu'] || 'Menu'),
+              category: String(raw.category || raw['Kategori'] || 'Signature'),
+              sellingPrice: Number(raw.sellingPrice || raw['Harga Jual'] || 0) || 0,
+              hpp: Number(raw.hpp || raw['HPP'] || 0) || 0
+            }
+      );
 
+  const baseList = normalizedList.map((r, idx) => {
+    const raw = STATE.recipes[idx] || {};
     let savedQty = 0;
     if (salesMap[r.id] !== undefined) {
       savedQty = Number(salesMap[r.id]) || 0;
     } else if (raw.salesByMonth && raw.salesByMonth[pKey] !== undefined) {
       savedQty = Number(raw.salesByMonth[pKey]) || 0;
+    } else if (posAggMap[r.id] !== undefined) {
+      savedQty = Number(posAggMap[r.id]) || 0;
     } else if (pKey === curKey) {
       savedQty = Number(raw.salesQty !== undefined ? raw.salesQty : (raw['Terjual'] || raw['Sales'] || 0)) || 0;
     }
@@ -131,7 +188,7 @@ function getMenuEngineeringAnalysis() {
     return { ...item, salesMix, isHighPop, isHighMargin, quadrant, badge, badgeClass, cardAccent, actionHint };
   });
 
-  return { items: analyzed, totalUnits, totalProfitAll, totalRevenueAll, avgCm, popBenchmark };
+  return { items: analyzed, baseList, totalUnits, totalProfitAll, totalRevenueAll, avgCm, popBenchmark };
 }
 
 function updateMenuEngLiveMetrics() {
@@ -203,15 +260,21 @@ function onMenuSalesInput(recipeId, val) {
 async function saveMenuSalesToSheets(silent = false) {
   const pKey = getMenuEngPeriodKey();
   const salesMap = getSavedMenuSalesMap(pKey);
+  const posAggMap = getDailyPosMonthlyAggMap(pKey);
+
   const updates = STATE.recipes.map((r, idx) => {
     const id = String(r.id || r.ID || ('rcp_' + idx));
-    const qty = salesMap[id] !== undefined ? Number(salesMap[id]) || 0 : (Number(r.salesQty) || 0);
+    const qty = salesMap[id] !== undefined
+      ? Number(salesMap[id]) || 0
+      : (posAggMap[id] !== undefined ? Number(posAggMap[id]) || 0 : (Number(r.salesQty) || 0));
     return { recipeId: id, id: id, salesQty: qty };
   });
 
   STATE.recipes.forEach((r, idx) => {
     const id = String(r.id || r.ID || ('rcp_' + idx));
-    const qty = salesMap[id] !== undefined ? Number(salesMap[id]) || 0 : (Number(r.salesQty) || 0);
+    const qty = salesMap[id] !== undefined
+      ? Number(salesMap[id]) || 0
+      : (posAggMap[id] !== undefined ? Number(posAggMap[id]) || 0 : (Number(r.salesQty) || 0));
     r.salesQty = qty;
     r.salesByMonth = { ...(r.salesByMonth || {}), [pKey]: qty };
   });
@@ -262,7 +325,7 @@ function buildMenuEngCardsHtml() {
         <div class="w-24 shrink-0">
           <label class="block text-[9px] font-bold text-amber-800 uppercase text-right mb-0.5">Terjual (Cup)</label>
           <input type="number" inputmode="numeric" value="${item.salesQty || ''}" placeholder="0"
-            oninput="onMenuSalesInput('${escHtml(item.id)}', this.value)"
+            oninput="onMenuSalesInput('${_escJsMe(item.id)}', this.value)"
             class="w-full px-2.5 py-2 rounded-xl border-2 border-amber-400 bg-amber-50/50 text-sm font-extrabold text-right text-zinc-900 focus:outline-none focus:border-amber-600" />
         </div>
       </div>
@@ -296,7 +359,7 @@ function updateMenuEngCardsOnly() {
 }
 
 function renderMenuEngPage(main) {
-  const { items, totalUnits, totalProfitAll, avgCm } = getMenuEngineeringAnalysis();
+  const { items, baseList, totalUnits, totalProfitAll, avgCm } = getMenuEngineeringAnalysis();
   const counts = {
     STAR: items.filter(x => x.quadrant === 'STAR').length,
     PLOWHORSE: items.filter(x => x.quadrant === 'PLOWHORSE').length,
@@ -304,6 +367,12 @@ function renderMenuEngPage(main) {
     DOG: items.filter(x => x.quadrant === 'DOG').length
   };
   const periodLabel = getMenuEngPeriodLabel();
+  const dynamicCats = ['ALL', ...new Set(
+    (baseList && baseList.length > 0
+      ? baseList.map(r => String(r.category || 'Signature').trim())
+      : ['Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal']
+    ).filter(Boolean)
+  )];
 
   main.innerHTML = `
     <div class="grid grid-cols-3 gap-1 p-1 bg-stone-200 rounded-xl mb-3">
@@ -327,23 +396,29 @@ function renderMenuEngPage(main) {
           <h2 class="text-sm font-bold text-zinc-900">📈 Menu Engineering Matrix</h2>
           <p class="text-[11px] text-zinc-500">Analisis Kasavana & Smith • <b>${periodLabel}</b></p>
         </div>
-        <button onclick="downloadMenuEngPdf()" class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold shrink-0 active:scale-95">
-          PDF
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="syncMenuEngFromDailyPos()" title="Tarik total cup dari Penjualan Menu Harian"
+            class="px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold active:scale-95">
+            ↻ POS Harian
+          </button>
+          <button onclick="downloadMenuEngPdf()" class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold active:scale-95">
+            PDF
+          </button>
+        </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
-        <select onchange="setMenuEngPeriod(this.value, '${STATE.menuEngYear}')"
+        <select onchange="setMenuEngPeriod(this.value, '${_escJsMe(STATE.menuEngYear)}')"
           class="px-2.5 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
           ${MENU_ENG_MONTH_NAMES.map((lbl, idx) => {
             const val = String(idx + 1).padStart(2, '0');
             return `<option value="${val}" ${val === STATE.menuEngMonth ? 'selected' : ''}>Bulan: ${lbl}</option>`;
           }).join('')}
         </select>
-        <select onchange="setMenuEngPeriod('${STATE.menuEngMonth}', this.value)"
+        <select onchange="setMenuEngPeriod('${_escJsMe(STATE.menuEngMonth)}', this.value)"
           class="px-2.5 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
           ${[2025, 2026, 2027, 2028].map(yr =>
-            `<option value="${yr}" ${String(yr) === STATE.menuEngYear ? 'selected' : ''}>Tahun: ${yr}</option>`
+            `<option value="${yr}" ${String(yr) === String(STATE.menuEngYear) ? 'selected' : ''}>Tahun: ${yr}</option>`
           ).join('')}
         </select>
       </div>
@@ -369,10 +444,10 @@ function renderMenuEngPage(main) {
       </div>
 
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        ${['ALL', 'Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal'].map(cat => `
-          <button onclick="STATE.menuEngCat='${cat}'; renderCurrentTab();"
+        ${dynamicCats.map(cat => `
+          <button onclick="STATE.menuEngCat='${_escJsMe(cat)}'; renderCurrentTab();"
             class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.menuEngCat === cat ? 'bg-amber-600 text-white' : 'bg-stone-100 text-zinc-600'}">
-            ${cat === 'ALL' ? 'Semua Kategori' : cat}
+            ${cat === 'ALL' ? 'Semua Kategori' : escHtml(cat)}
           </button>
         `).join('')}
       </div>
@@ -507,24 +582,31 @@ function downloadMenuEngPdf() {
 
 // Hook cleanly into existing Master & HPP tab
 (function attachMenuEngineeringTab() {
-  const baseRender = window.renderMasterTab;
-  window.renderMasterTab = function(main) {
-    if (STATE.masterSubTab === 'menu_eng') {
-      renderMenuEngPage(main);
-      return;
-    }
-    if (typeof baseRender === 'function') baseRender(main);
-    const switcher = main.querySelector('.grid.grid-cols-2');
-    if (switcher) {
-      switcher.className = 'grid grid-cols-3 gap-1 p-1 bg-stone-200 rounded-xl mb-3';
-      switcher.querySelectorAll('button').forEach(b => {
-        b.className = b.className.replace('text-xs', 'text-[11px]');
-      });
-      const btn = document.createElement('button');
-      btn.className = 'py-2 rounded-lg text-[11px] font-bold text-zinc-600';
-      btn.textContent = '📈 Menu Eng';
-      btn.onclick = () => { STATE.masterSubTab = 'menu_eng'; renderCurrentTab(); };
-      switcher.appendChild(btn);
-    }
-  };
+  function wrapMasterTab() {
+    const baseRender = window.renderMasterTab;
+    if (typeof baseRender !== 'function' || baseRender._hasMenuEng) return;
+    const wrapped = function(main) {
+      if (STATE.masterSubTab === 'menu_eng') {
+        renderMenuEngPage(main);
+        return;
+      }
+      baseRender(main);
+      const switcher = main.querySelector('.grid.grid-cols-2');
+      if (switcher) {
+        switcher.className = 'grid grid-cols-3 gap-1 p-1 bg-stone-200 rounded-xl mb-3';
+        switcher.querySelectorAll('button').forEach(b => {
+          b.className = b.className.replace('text-xs', 'text-[11px]');
+        });
+        const btn = document.createElement('button');
+        btn.className = 'py-2 rounded-lg text-[11px] font-bold text-zinc-600';
+        btn.textContent = '📈 Menu Eng';
+        btn.onclick = () => { STATE.masterSubTab = 'menu_eng'; renderCurrentTab(); };
+        switcher.appendChild(btn);
+      }
+    };
+    wrapped._hasMenuEng = true;
+    window.renderMasterTab = wrapped;
+  }
+  wrapMasterTab();
+  window.addEventListener('DOMContentLoaded', wrapMasterTab);
 })();
