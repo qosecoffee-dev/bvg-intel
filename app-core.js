@@ -98,6 +98,7 @@ const STATE = {
   menuEngYear: String(new Date().getFullYear()),
   menuEngCat: 'ALL',
   menuEngQuad: 'ALL',
+  menuEngSearch: '',
   selectedPic: localStorage.getItem('qose_last_pic') || '',
   lastSyncTime: savedSyncMeta.time,
   lastSyncOk: savedSyncMeta.ok,
@@ -252,7 +253,6 @@ function openModal(title, bodyHtml) {
     bodyEl.innerHTML = bodyHtml;
     overlay.classList.remove('hidden');
     overlay.classList.add('flex');
-    return;
   }
 }
 
@@ -293,7 +293,6 @@ function openSettingsModal() {
         <b>Status Terakhir:</b> ${escHtml(STATE.lastSyncMsg)} (${escHtml(STATE.lastSyncTime)})
       </div>
 
-      <!-- Panel Verifikasi PIN Head Bar untuk Buka Kunci URL -->
       <div id="urlUnlockSection" class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-2">
         <p class="text-[11px] font-extrabold text-amber-950">Buka Kunci Edit URL (Khusus Head Bar)</p>
         <p class="text-[10px] text-zinc-600">URL terpasang otomatis. Masukkan PIN dari sheet <b>Tim_Bar</b> jika ingin mengubah URL server.</p>
@@ -313,7 +312,6 @@ function openSettingsModal() {
         </button>
       </div>
 
-      <!-- Tombol Edit (Tersembunyi sampai PIN benar) -->
       <div id="urlActionButtons" class="hidden grid grid-cols-2 gap-2">
         <button type="button" onclick="resetDefaultGasUrl()" class="py-2.5 rounded-xl bg-stone-200 text-zinc-800 font-bold text-xs">
           Reset Default
@@ -1029,7 +1027,6 @@ function renderHomeTab(main) {
       </div>
     </section>
 
-    <!-- Alert Par Stock -->
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3.5">
       <div class="flex items-center justify-between mb-2.5">
         <div class="flex items-center gap-1.5">
@@ -1067,7 +1064,6 @@ function renderHomeTab(main) {
       `}
     </section>
 
-    <!-- Jejak Input Terakhir PIC -->
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90">
       <div class="flex items-center justify-between gap-2 mb-2.5">
         <h3 class="text-xs font-bold text-zinc-900">Jejak Input PIC</h3>
@@ -1195,8 +1191,8 @@ function renderMasterIngredientsListHtml() {
           <h3 class="text-xs font-bold text-zinc-900 mt-1">${escHtml(ing.name)}</h3>
           <p class="text-[11px] text-zinc-500">
             ${formatRp(ing.price)} / ${formatNum(ing.packSize)} ${escHtml(ing.unit)}
-- <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
-- Min: ${formatNum(ing.minStock)}
+            • <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
+            • Min: ${formatNum(ing.minStock)}
           </p>
         </div>
         <div class="flex gap-1 shrink-0">
