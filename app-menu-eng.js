@@ -209,7 +209,6 @@ async function saveMenuSalesToSheets(silent = false) {
     return { recipeId: id, id: id, salesQty: qty };
   });
 
-  // Update memori lokal juga agar langsung sinkron
   STATE.recipes.forEach((r, idx) => {
     const id = String(r.id || r.ID || ('rcp_' + idx));
     const qty = salesMap[id] !== undefined ? Number(salesMap[id]) || 0 : (Number(r.salesQty) || 0);
@@ -240,31 +239,31 @@ function buildMenuEngCardsHtml() {
 
   if (visibleItems.length === 0) {
     return `
-      <div class="bg-white p-6 rounded-2xl text-center border border-stone-200 text-xs text-stone-500">
+      <div class="bg-white p-6 rounded-2xl text-center border border-stone-200 text-xs text-zinc-500">
         Tidak ada menu yang cocok dengan filter kuadran atau pencarian saat ini.
       </div>
     `;
   }
 
   return visibleItems.map(item => `
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 ${item.cardAccent} space-y-2.5">
+    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 ${item.cardAccent} space-y-2.5">
       <div class="flex items-start justify-between gap-2.5">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
             <span id="meBadge_${escHtml(item.id)}" class="text-[10px] px-2 py-0.5 rounded-full border font-bold ${item.badgeClass}">${item.badge}</span>
-            <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600 font-semibold">${escHtml(item.category)}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-zinc-600 font-semibold">${escHtml(item.category)}</span>
           </div>
-          <h3 class="text-sm font-extrabold text-stone-900 mt-1.5 leading-snug">${escHtml(item.name)}</h3>
-          <p class="text-[10px] text-stone-500 mt-0.5">
+          <h3 class="text-sm font-bold text-zinc-900 mt-1.5 leading-snug">${escHtml(item.name)}</h3>
+          <p class="text-[10px] text-zinc-500 mt-0.5">
             Jual <b>${formatRp(item.sellingPrice)}</b> • HPP <b>${formatRp(item.hpp)}</b>
           </p>
         </div>
 
         <div class="w-24 shrink-0">
-          <label class="block text-[9px] font-extrabold text-amber-800 uppercase text-right mb-0.5">Terjual (Cup)</label>
+          <label class="block text-[9px] font-bold text-amber-800 uppercase text-right mb-0.5">Terjual (Cup)</label>
           <input type="number" inputmode="numeric" value="${item.salesQty || ''}" placeholder="0"
             oninput="onMenuSalesInput('${escHtml(item.id)}', this.value)"
-            class="w-full px-2.5 py-2 rounded-xl border-2 border-amber-400 bg-amber-50/50 text-sm font-extrabold text-right text-stone-900 focus:outline-none focus:border-amber-600" />
+            class="w-full px-2.5 py-2 rounded-xl border-2 border-amber-400 bg-amber-50/50 text-sm font-extrabold text-right text-zinc-900 focus:outline-none focus:border-amber-600" />
         </div>
       </div>
 
@@ -274,17 +273,17 @@ function buildMenuEngCardsHtml() {
           <b class="text-emerald-900">${formatRp(item.cm)}</b>
         </div>
         <div class="p-2 rounded-xl bg-stone-50">
-          <span class="text-stone-500 block text-[9px] font-bold">Sales Mix</span>
-          <b id="meMix_${escHtml(item.id)}" class="text-stone-900">${item.salesMix.toFixed(1)}%</b>
-          <span id="meStd_${escHtml(item.id)}" class="block text-[8px] text-stone-400">std ${popBenchmark.toFixed(0)}%</span>
+          <span class="text-zinc-500 block text-[9px] font-bold">Sales Mix</span>
+          <b id="meMix_${escHtml(item.id)}" class="text-zinc-900">${item.salesMix.toFixed(1)}%</b>
+          <span id="meStd_${escHtml(item.id)}" class="block text-[8px] text-zinc-400">std ${popBenchmark.toFixed(0)}%</span>
         </div>
         <div class="p-2 rounded-xl bg-amber-50/60">
           <span class="text-amber-900 block text-[9px] font-bold">Total Profit</span>
-          <b id="meProfit_${escHtml(item.id)}" class="text-stone-900">${formatRp(item.totalProfit)}</b>
+          <b id="meProfit_${escHtml(item.id)}" class="text-zinc-900">${formatRp(item.totalProfit)}</b>
         </div>
       </div>
 
-      <p id="meHint_${escHtml(item.id)}" class="text-[10px] leading-relaxed text-stone-600 bg-stone-50 px-2.5 py-1.5 rounded-xl border border-stone-100">
+      <p id="meHint_${escHtml(item.id)}" class="text-[10px] leading-relaxed text-zinc-600 bg-stone-50 px-2.5 py-1.5 rounded-xl border border-stone-100">
         💡 ${item.actionHint}
       </p>
     </div>
@@ -309,31 +308,30 @@ function renderMenuEngPage(main) {
   main.innerHTML = `
     <div class="grid grid-cols-3 gap-1 p-1 bg-stone-200 rounded-xl mb-3">
       <button onclick="STATE.masterSubTab='ingredients'; renderCurrentTab();"
-        class="py-2 rounded-lg text-[11px] font-bold text-stone-600">
+        class="py-2 rounded-lg text-[11px] font-bold text-zinc-600">
         🧪 Master (${STATE.ingredients.length})
       </button>
       <button onclick="STATE.masterSubTab='recipes'; renderCurrentTab();"
-        class="py-2 rounded-lg text-[11px] font-bold text-stone-600">
+        class="py-2 rounded-lg text-[11px] font-bold text-zinc-600">
         ☕ Resep (${STATE.recipes.length})
       </button>
       <button onclick="STATE.masterSubTab='menu_eng'; renderCurrentTab();"
-        class="py-2 rounded-lg text-[11px] font-bold bg-white text-stone-900 shadow-sm">
+        class="py-2 rounded-lg text-[11px] font-bold bg-white text-zinc-900 shadow-sm">
         📈 Menu Eng
       </button>
     </div>
 
-    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
+    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-extrabold text-stone-900">📈 Menu Engineering Matrix</h2>
-          <p class="text-[11px] text-stone-500">Analisis Kasavana &amp; Smith • <b>${periodLabel}</b></p>
+          <h2 class="text-sm font-bold text-zinc-900">📈 Menu Engineering Matrix</h2>
+          <p class="text-[11px] text-zinc-500">Analisis Kasavana & Smith • <b>${periodLabel}</b></p>
         </div>
-        <button onclick="downloadMenuEngPdf()" class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-[11px] font-bold shrink-0 active:scale-95">
-          📄 PDF
+        <button onclick="downloadMenuEngPdf()" class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold shrink-0 active:scale-95">
+          PDF
         </button>
       </div>
 
-      <!-- Pemilih Bulan & Tahun -->
       <div class="grid grid-cols-2 gap-2">
         <select onchange="setMenuEngPeriod(this.value, '${STATE.menuEngYear}')"
           class="px-2.5 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
@@ -350,100 +348,96 @@ function renderMenuEngPage(main) {
         </select>
       </div>
 
-      <!-- Ringkasan KPI -->
       <div class="grid grid-cols-3 gap-1.5 text-[11px]">
-        <div class="p-2.5 rounded-xl bg-stone-900 text-white">
-          <span class="text-[9px] text-stone-400 block">Total Terjual</span>
+        <div class="p-2.5 rounded-xl bg-zinc-900 text-white">
+          <span class="text-[9px] text-zinc-400 block">Total Terjual</span>
           <b id="meTotalUnits" class="text-xs text-amber-300">${formatNum(totalUnits)} cup</b>
         </div>
         <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-[9px] text-stone-500 block">Std Margin</span>
+          <span class="text-zinc-500 block text-[9px] font-bold">Std Margin</span>
           <b id="meAvgCm" class="text-xs text-emerald-700">${formatRp(avgCm)}</b>
         </div>
         <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-[9px] text-stone-500 block">Total Profit</span>
-          <b id="meTotalProfit" class="text-xs text-stone-900">${formatRp(totalProfitAll)}</b>
+          <span class="text-zinc-500 block text-[9px] font-bold">Total Profit</span>
+          <b id="meTotalProfit" class="text-xs text-zinc-900">${formatRp(totalProfitAll)}</b>
         </div>
       </div>
 
       <div class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
         <span id="meAutoSaveStatus" class="text-[10px] font-bold text-emerald-700">✓ Tersimpan otomatis (${periodLabel})</span>
-        <button onclick="saveMenuSalesToSheets(false)" class="text-[10px] font-extrabold text-amber-800 underline">Sync Sekarang</button>
+        <button onclick="saveMenuSalesToSheets(false)" class="text-[10px] font-bold text-amber-800 underline">Sync Sekarang</button>
       </div>
 
-      <!-- Filter Kategori -->
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         ${['ALL', 'Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal'].map(cat => `
           <button onclick="STATE.menuEngCat='${cat}'; renderCurrentTab();"
-            class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.menuEngCat === cat ? 'bg-amber-600 text-white' : 'bg-stone-100 text-stone-600'}">
+            class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.menuEngCat === cat ? 'bg-amber-600 text-white' : 'bg-stone-100 text-zinc-600'}">
             ${cat === 'ALL' ? 'Semua Kategori' : cat}
           </button>
         `).join('')}
       </div>
 
-      <!-- Cari Menu -->
       <div class="relative flex items-center">
         <input id="menuEngSearchInput" type="text" value="${escHtml(STATE.menuEngSearch)}"
           oninput="STATE.menuEngSearch=this.value; updateMenuEngCardsOnly();"
           placeholder="Cari nama menu dari ESB POS..."
           class="w-full pl-3 pr-8 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
         <button type="button" onclick="STATE.menuEngSearch=''; const el=document.getElementById('menuEngSearchInput'); if(el) el.value=''; updateMenuEngCardsOnly();"
-          class="absolute right-2.5 text-stone-400 text-xs font-bold">✕</button>
+          class="absolute right-2.5 text-zinc-400 text-xs font-bold">✕</button>
       </div>
     </section>
 
-    <!-- Matriks 2x2 Kasavana & Smith (Lega di Layar iPhone) -->
     <section class="mb-3">
       <div class="flex items-center justify-between mb-1.5 px-0.5">
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">Filter Kuadran Matriks 2×2</span>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Filter Kuadran Matriks 2×2</span>
         ${STATE.menuEngQuad !== 'ALL' ? `
           <button onclick="STATE.menuEngQuad='ALL'; renderCurrentTab();" class="text-[10px] font-bold text-amber-700 underline">
             Tampilkan Semua (${items.length})
           </button>
-        ` : `<span class="text-[10px] text-stone-400">Ketuk kotak untuk filter</span>`}
+        ` : `<span class="text-[10px] text-zinc-400">Ketuk kotak untuk filter</span>`}
       </div>
       <div class="grid grid-cols-2 gap-2">
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PLOWHORSE' ? 'ALL' : 'PLOWHORSE'; renderCurrentTab();"
           class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PLOWHORSE' ? 'bg-amber-600 text-white border-amber-700 shadow-sm' : 'bg-white border-amber-200 text-amber-950'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold">🐎 Plowhorse</span>
+            <span class="text-xs font-bold">🐎 Plowhorse</span>
             <span id="meCount_PLOWHORSE" class="text-sm font-black">${counts.PLOWHORSE}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PLOWHORSE' ? 'text-amber-100' : 'text-stone-500'}">Laris Tinggi • Margin Rendah</p>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PLOWHORSE' ? 'text-amber-100' : 'text-zinc-500'}">Laris Tinggi • Margin Rendah</p>
         </button>
 
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'STAR' ? 'ALL' : 'STAR'; renderCurrentTab();"
           class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'STAR' ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-white border-emerald-200 text-emerald-950'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold">⭐ Star</span>
+            <span class="text-xs font-bold">⭐ Star</span>
             <span id="meCount_STAR" class="text-sm font-black">${counts.STAR}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'STAR' ? 'text-emerald-100' : 'text-stone-500'}">Laris Tinggi • Margin Tinggi</p>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'STAR' ? 'text-emerald-100' : 'text-zinc-500'}">Laris Tinggi • Margin Tinggi</p>
         </button>
 
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'DOG' ? 'ALL' : 'DOG'; renderCurrentTab();"
           class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'DOG' ? 'bg-rose-600 text-white border-rose-700 shadow-sm' : 'bg-white border-rose-200 text-rose-950'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold">🐕 Dog</span>
+            <span class="text-xs font-bold">🐕 Dog</span>
             <span id="meCount_DOG" class="text-sm font-black">${counts.DOG}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'DOG' ? 'text-rose-100' : 'text-stone-500'}">Kurang Laris • Margin Rendah</p>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'DOG' ? 'text-rose-100' : 'text-zinc-500'}">Kurang Laris • Margin Rendah</p>
         </button>
 
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PUZZLE' ? 'ALL' : 'PUZZLE'; renderCurrentTab();"
           class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PUZZLE' ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-white border-indigo-200 text-indigo-950'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold">🧩 Puzzle</span>
+            <span class="text-xs font-bold">🧩 Puzzle</span>
             <span id="meCount_PUZZLE" class="text-sm font-black">${counts.PUZZLE}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PUZZLE' ? 'text-indigo-100' : 'text-stone-500'}">Kurang Laris • Margin Tinggi</p>
+          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PUZZLE' ? 'text-indigo-100' : 'text-zinc-500'}">Kurang Laris • Margin Tinggi</p>
         </button>
       </div>
     </section>
 
     ${items.length === 0 ? `
       <div class="bg-white p-8 rounded-2xl text-center border border-stone-200">
-        <p class="text-xs text-stone-500 mb-2.5">Belum ada data resep untuk dianalisis.</p>
+        <p class="text-xs text-zinc-500 mb-2.5">Belum ada data resep untuk dianalisis.</p>
         <button onclick="STATE.masterSubTab='recipes'; renderCurrentTab();" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold">
           + Buat Resep HPP Dulu
         </button>
@@ -453,8 +447,8 @@ function renderMenuEngPage(main) {
         ${buildMenuEngCardsHtml()}
       </section>
 
-      <button onclick="saveMenuSalesToSheets(false)" class="w-full py-3 rounded-2xl bg-stone-900 text-white font-extrabold text-xs shadow-md active:scale-95">
-        💾 Simpan &amp; Sinkronkan Periode ${periodLabel}
+      <button onclick="saveMenuSalesToSheets(false)" class="w-full py-3 rounded-2xl bg-zinc-900 text-white font-bold text-xs shadow-sm active:scale-95">
+        Simpan & Sinkronkan Periode ${periodLabel}
       </button>
     `}
   `;
@@ -527,7 +521,7 @@ function downloadMenuEngPdf() {
         b.className = b.className.replace('text-xs', 'text-[11px]');
       });
       const btn = document.createElement('button');
-      btn.className = 'py-2 rounded-lg text-[11px] font-bold text-stone-600';
+      btn.className = 'py-2 rounded-lg text-[11px] font-bold text-zinc-600';
       btn.textContent = '📈 Menu Eng';
       btn.onclick = () => { STATE.masterSubTab = 'menu_eng'; renderCurrentTab(); };
       switcher.appendChild(btn);
