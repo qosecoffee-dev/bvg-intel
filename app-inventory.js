@@ -1,8 +1,42 @@
-// ==================== DAILY & MONTHLY INVENTORY TAB ====================
+// ==================== DAILY & MONTHLY INVENTORY TAB (POS-DEDUCTION) ====================
 STATE.dailyOnlyActive = Boolean(STATE.dailyOnlyActive);
 STATE.dailyFilterOpen = STATE.dailyFilterOpen !== undefined ? Boolean(STATE.dailyFilterOpen) : true;
 STATE.monthlyOnlyActive = Boolean(STATE.monthlyOnlyActive);
 STATE.monthlyFilterOpen = STATE.monthlyFilterOpen !== undefined ? Boolean(STATE.monthlyFilterOpen) : true;
+STATE.dailySubMode = STATE.dailySubMode || 'stock'; // 'stock' | 'sales'
+STATE.dailySalesSearch = STATE.dailySalesSearch || '';
+STATE.dailySalesCatFilter = STATE.dailySalesCatFilter || 'ALL';
+STATE.draftDailySales = STATE.draftDailySales || {};
+
+if (!Array.isArray(STATE.dailySales)) {
+  try {
+    STATE.dailySales = JSON.parse(localStorage.getItem('bvg_daily_sales_cache') || '[]');
+  } catch (e) {
+    STATE.dailySales = [];
+  }
+}
+
+(function installDailySalesSyncHook() {
+  if (window._bvgDailySalesHooked) return;
+  window._bvgDailySalesHooked = true;
+  const origFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const res = await origFetch.apply(this, args);
+    try {
+      const clone = res.clone();
+      clone.json().then(json => {
+        if (json && Array.isArray(json.dailySales)) {
+          STATE.dailySales = json.dailySales;
+          localStorage.setItem('bvg_daily_sales_cache', JSON.stringify(json.dailySales));
+          if (typeof renderCurrentTab === 'function' && STATE.activeTab === 'daily') {
+            renderCurrentTab();
+          }
+        }
+      }).catch(() => {});
+    } catch (e) {}
+    return res;
+  };
+})();
 
 function getDailySavedSummary(dateStr, ingId) {
   const rows = (STATE.invDaily || []).filter(
@@ -10,6 +44,8 @@ function getDailySavedSummary(dateStr, ingId) {
   );
   let inQty = 0;
   let outQty = 0;
+  let posOutQty = 0;
+  let manualOutQty = 0;
   let wasteQty = 0;
   const picMap = {};
 
@@ -17,12 +53,16 @@ function getDailySavedSummary(dateStr, ingId) {
     const rIn = Number(r.inQty) || 0;
     const rOut = Number(r.outQty) || 0;
     const rWaste = Number(r.wasteQty) || 0;
+    const p = String(r.picName || '').trim();
+    const isPos = p.startsWith('POS Auto');
+
     inQty += rIn;
     outQty += rOut;
+    if (isPos) posOutQty += rOut;
+    else manualOutQty += rOut;
     wasteQty += rWaste;
 
-    const p = String(r.picName || '').trim();
-    if (p) {
+    if (p && !isPos) {
       if (!picMap[p]) picMap[p] = { name: p, inQty: 0, outQty: 0, wasteQty: 0 };
       picMap[p].inQty += rIn;
       picMap[p].outQty += rOut;
@@ -35,6 +75,8 @@ function getDailySavedSummary(dateStr, ingId) {
   return {
     inQty: Math.round(inQty * 10000) / 10000,
     outQty: Math.round(outQty * 10000) / 10000,
+    posOutQty: Math.round(posOutQty * 10000) / 10000,
+    manualOutQty: Math.round(manualOutQty * 10000) / 10000,
     wasteQty: Math.round(wasteQty * 10000) / 10000,
     netQty: Math.round((inQty - outQty - wasteQty) * 10000) / 10000,
     picName,
@@ -66,7 +108,9 @@ function getDailyPrevCl(dateStr, ingId) {
     const saved = getDailySavedSummary(d, ingKey);
     const draft = STATE.draftDaily[`${d}__${ingKey}`];
     if (draft) {
-      prevCl += (Number(draft.inQty) || 0) - (Number(draft.outQty) || 0) - (Number(draft.wasteQty) || 0);
+      const dIn = draft.inQty !== undefined ? Number(draft.inQty) : saved.inQty;
+      const dWaste = draft.wasteQty !== undefined ? Number(draft.wasteQty) : saved.wasteQty;
+      prevCl += dIn - saved.outQty - dWaste;
     } else {
       prevCl += saved.inQty - saved.outQty - saved.wasteQty;
     }
@@ -80,13 +124,14 @@ function getDailyRecord(dateStr, ingId) {
   const saved = getDailySavedSummary(dateStr, ingId);
   const draft = STATE.draftDaily[`${dateStr}__${ingId}`];
   if (draft) {
-    const inQty = Number(draft.inQty) || 0;
-    const outQty = Number(draft.outQty) || 0;
-    const wasteQty = Number(draft.wasteQty) || 0;
+    const inQty = draft.inQty !== undefined ? (Number(draft.inQty) || 0) : saved.inQty;
+    const outQty = saved.outQty; // OUT otomatis mengikuti penjualan menu POS
+    const wasteQty = draft.wasteQty !== undefined ? (Number(draft.wasteQty) || 0) : saved.wasteQty;
     return {
       prevCl,
       inQty,
       outQty,
+      posOutQty: saved.posOutQty,
       wasteQty,
       clQty: Math.round((prevCl + inQty - outQty - wasteQty) * 10000) / 10000,
       picName: saved.picName,
@@ -98,6 +143,7 @@ function getDailyRecord(dateStr, ingId) {
     prevCl,
     inQty: saved.inQty,
     outQty: saved.outQty,
+    posOutQty: saved.posOutQty,
     wasteQty: saved.wasteQty,
     clQty: Math.round((prevCl + saved.inQty - saved.outQty - saved.wasteQty) * 10000) / 10000,
     picName: saved.picName,
@@ -125,6 +171,11 @@ function countDailyDraftsForDate(dateStr) {
   return Object.keys(STATE.draftDaily).filter(k => k.startsWith(prefix)).length;
 }
 
+function countDailySalesDraftsForDate(dateStr) {
+  const prefix = `${dateStr}__`;
+  return Object.keys(STATE.draftDailySales).filter(k => k.startsWith(prefix)).length;
+}
+
 function countMonthlyDraftsForMonth(mKey) {
   const prefix = `${mKey}__`;
   return Object.keys(STATE.draftMonthly).filter(k => k.startsWith(prefix)).length;
@@ -136,7 +187,11 @@ function isDiscreteUnit(unit) {
 }
 
 function updateDailyDirtyBadge() {
-  const cnt = countDailyDraftsForDate(STATE.selectedDate);
+  const isSalesMode = STATE.dailySubMode === 'sales';
+  const cnt = isSalesMode
+    ? countDailySalesDraftsForDate(STATE.selectedDate)
+    : countDailyDraftsForDate(STATE.selectedDate);
+
   const el = document.getElementById('dailyDirtyBadge');
   if (el) {
     if (cnt > 0) {
@@ -153,7 +208,11 @@ function updateDailyDirtyBadge() {
   if (stickyBar) {
     if (cnt > 0) {
       stickyBar.classList.remove('hidden');
-      if (stickyCnt) stickyCnt.textContent = `${cnt} bahan siap disimpan`;
+      if (stickyCnt) {
+        stickyCnt.textContent = isSalesMode
+          ? `${cnt} menu siap dipotong ke stok`
+          : `${cnt} bahan siap disimpan`;
+      }
     } else {
       stickyBar.classList.add('hidden');
     }
@@ -161,6 +220,7 @@ function updateDailyDirtyBadge() {
 }
 
 function stepDailyCellInput(ingId, field, delta) {
+  if (field === 'outQty') return;
   const current = getDailyRecord(STATE.selectedDate, ingId);
   const curVal = Number(current[field]) || 0;
   const nextVal = Math.max(0, Math.round((curVal + delta) * 100) / 100);
@@ -172,19 +232,19 @@ function stepDailyCellInput(ingId, field, delta) {
 }
 
 function onDailyCellInput(ingId, field, rawVal) {
+  if (field === 'outQty') return;
   const dateStr = STATE.selectedDate;
   const current = getDailyRecord(dateStr, ingId);
   const numVal = rawVal === '' ? 0 : (Number(rawVal) || 0);
 
   const updated = {
     inQty: field === 'inQty' ? numVal : current.inQty,
-    outQty: field === 'outQty' ? numVal : current.outQty,
     wasteQty: field === 'wasteQty' ? numVal : current.wasteQty
   };
 
   STATE.draftDaily[`${dateStr}__${ingId}`] = updated;
 
-  const cl = Math.round((current.prevCl + updated.inQty - updated.outQty - updated.wasteQty) * 10000) / 10000;
+  const cl = Math.round((current.prevCl + updated.inQty - current.outQty - updated.wasteQty) * 10000) / 10000;
   const clEl = document.getElementById(`dailyCl_${ingId}`);
   if (clEl) {
     clEl.textContent = formatNum(cl);
@@ -228,7 +288,7 @@ function buildDailyListHtml() {
       <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-200 space-y-2">
         <p class="text-xs text-stone-500">
           ${STATE.dailyOnlyActive
-            ? 'Belum ada bahan yang diisi pada tanggal ini.'
+            ? 'Belum ada bahan dengan mutasi IN, OUT, atau Waste pada tanggal ini.'
             : 'Tidak ada bahan baku yang cocok dengan filter pencarian.'}
         </p>
         ${STATE.dailyOnlyActive ? `
@@ -256,7 +316,6 @@ function buildDailyListHtml() {
       picBadgeLabel = rec.picLogs.map(p => {
         const parts = [];
         if (p.inQty) parts.push(`+${formatNum(p.inQty)}`);
-        if (p.outQty) parts.push(`-${formatNum(p.outQty)}`);
         if (p.wasteQty) parts.push(`W:${formatNum(p.wasteQty)}`);
         return `${p.name}${parts.length ? ` (${parts.join(',')})` : ''}`;
       }).join(' • ');
@@ -272,7 +331,7 @@ function buildDailyListHtml() {
               <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
               <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(ing.subCategory)}</span>
               <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 font-bold">${escHtml(ing.unit)}</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded-md ${rec.prevCl < 0 ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-stone-600'} font-bold">
+              <span class="text-[10px] px-1.5 py-0.5 rounded-md ${rec.prevCl < 0 ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-stone-700'} font-bold">
                 Awal: ${formatNum(rec.prevCl)}
               </span>
             </div>
@@ -303,19 +362,13 @@ function buildDailyListHtml() {
           </div>
 
           <div>
-            <label class="block text-[9px] font-extrabold text-amber-800 uppercase mb-1">OUT (-)</label>
-            <input id="dailyInp_outQty_${escHtml(ing.id)}" type="number" step="any" inputmode="decimal"
-              value="${hasActivity && rec.outQty !== 0 ? rec.outQty : ''}" placeholder="0"
-              oninput="onDailyCellInput('${escHtml(ing.id)}', 'outQty', this.value)"
-              class="w-full px-2 py-2 rounded-xl border border-amber-300/90 bg-amber-50/30 text-xs font-bold text-right text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none" />
-            ${useStepper ? `
-              <div class="grid grid-cols-2 gap-1 mt-1">
-                <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'outQty', -1)"
-                  class="py-0.5 rounded-lg bg-stone-100 text-stone-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
-                <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'outQty', 1)"
-                  class="py-0.5 rounded-lg bg-amber-100/80 text-amber-900 text-[10px] font-extrabold active:bg-amber-200">+</button>
-              </div>
-            ` : ''}
+            <label class="block text-[9px] font-extrabold text-indigo-700 uppercase mb-1 text-right" title="Otomatis dari Penjualan Menu">
+              OUT 🤖
+            </label>
+            <div class="w-full px-2 py-2 rounded-xl border border-indigo-200 bg-indigo-50/60 text-xs font-extrabold text-right text-indigo-900">
+              ${formatNum(rec.outQty)}
+            </div>
+            ${useStepper ? `<div class="h-[22px] mt-1"></div>` : ''}
           </div>
 
           <div>
@@ -357,11 +410,136 @@ function updateDailyListOnly() {
   if (el) el.innerHTML = buildDailyListHtml();
 }
 
+// ==================== DAILY MENU SALES (POS AUTO-OUT) ====================
+function getSavedMenuSalesForDate(dateStr) {
+  const map = {};
+  (STATE.dailySales || []).forEach(s => {
+    if (String(s.date).slice(0, 10) === dateStr) {
+      map[String(s.recipeId)] = {
+        soldQty: Number(s.soldQty) || 0,
+        picName: String(s.picName || '').trim()
+      };
+    }
+  });
+  return map;
+}
+
+function getEffectiveMenuSoldQty(dateStr, recipeId) {
+  const draft = STATE.draftDailySales[`${dateStr}__${recipeId}`];
+  if (draft !== undefined) return Number(draft) || 0;
+  const savedMap = getSavedMenuSalesForDate(dateStr);
+  return savedMap[String(recipeId)] ? savedMap[String(recipeId)].soldQty : 0;
+}
+
+function stepDailySalesInput(recipeId, delta) {
+  const cur = getEffectiveMenuSoldQty(STATE.selectedDate, recipeId);
+  const next = Math.max(0, Math.round(cur + delta));
+  const inp = document.getElementById(`dailySalesInp_${recipeId}`);
+  if (inp) inp.value = next === 0 ? '' : next;
+  onDailySalesInput(recipeId, next === 0 ? '' : String(next));
+}
+
+function onDailySalesInput(recipeId, rawVal) {
+  const dateStr = STATE.selectedDate;
+  const numVal = rawVal === '' ? 0 : Math.max(0, Number(rawVal) || 0);
+  STATE.draftDailySales[`${dateStr}__${recipeId}`] = numVal;
+
+  const card = document.getElementById(`dailySalesCard_${recipeId}`);
+  if (card) {
+    card.className = `bg-white p-3 rounded-2xl shadow-sm border transition ${
+      numVal > 0 ? 'border-indigo-400 bg-indigo-50/15' : 'border-stone-200/90'
+    }`;
+  }
+
+  let totalCup = 0;
+  (STATE.recipes || []).forEach(rcp => {
+    totalCup += getEffectiveMenuSoldQty(dateStr, rcp.id);
+  });
+  const totalEl = document.getElementById('dailySalesTotalCupBadge');
+  if (totalEl) totalEl.textContent = `${formatNum(totalCup)} cup`;
+
+  updateDailyDirtyBadge();
+}
+
+function buildDailySalesListHtml() {
+  const dateStr = STATE.selectedDate;
+  const recipes = Array.isArray(STATE.recipes) ? STATE.recipes : [];
+  const savedMap = getSavedMenuSalesForDate(dateStr);
+  const q = String(STATE.dailySalesSearch || '').trim().toLowerCase();
+
+  const filtered = recipes.filter(rcp => {
+    const matchCat = STATE.dailySalesCatFilter === 'ALL' || String(rcp.category) === STATE.dailySalesCatFilter;
+    const matchQ = !q || String(rcp.name).toLowerCase().includes(q) || String(rcp.category).toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+
+  if (filtered.length === 0) {
+    return `
+      <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-200">
+        <p class="text-xs text-stone-500">Tidak ada menu yang cocok dengan filter pencarian.</p>
+      </div>
+    `;
+  }
+
+  return filtered.map((rcp, idx) => {
+    const qty = getEffectiveMenuSoldQty(dateStr, rcp.id);
+    const hasDraft = STATE.draftDailySales[`${dateStr}__${rcp.id}`] !== undefined;
+    const savedInfo = savedMap[String(rcp.id)];
+    const ingCount = Array.isArray(rcp.ingredients) ? rcp.ingredients.length : 0;
+
+    return `
+      <div id="dailySalesCard_${escHtml(rcp.id)}" class="bg-white p-3 rounded-2xl shadow-sm border ${
+        hasDraft ? 'border-amber-400 bg-amber-50/15' : (qty > 0 ? 'border-indigo-300 bg-indigo-50/10' : 'border-stone-200/90')
+      } transition">
+        <div class="flex items-center justify-between gap-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold text-stone-400">#${idx + 1}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-semibold">${escHtml(rcp.category || 'Menu')}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-md ${
+                ingCount > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-rose-50 text-rose-700'
+              } font-bold">
+                ${ingCount > 0 ? `${ingCount} bahan resep` : '⚠️ Tanpa resep'}
+              </span>
+            </div>
+            <h3 class="text-xs font-extrabold text-stone-900 mt-1 leading-snug">${escHtml(rcp.name)}</h3>
+            <p class="text-[10px] text-stone-500 mt-0.5">
+              ${formatRp(rcp.sellingPrice || 0)}
+              ${savedInfo && savedInfo.picName ? ` • Input: <b>${escHtml(savedInfo.picName)}</b>` : ''}
+            </p>
+          </div>
+
+          <div class="w-28 shrink-0">
+            <label class="block text-[9px] font-extrabold text-indigo-700 uppercase text-right mb-1">Qty Terjual</label>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="stepDailySalesInput('${escHtml(rcp.id)}', -1)"
+                class="w-7 h-8 rounded-xl bg-stone-100 text-stone-700 text-xs font-extrabold active:bg-stone-200 shrink-0">-</button>
+              <input id="dailySalesInp_${escHtml(rcp.id)}" type="number" min="0" step="1" inputmode="numeric"
+                value="${qty > 0 ? qty : ''}" placeholder="0"
+                oninput="onDailySalesInput('${escHtml(rcp.id)}', this.value)"
+                class="w-full px-1.5 py-1.5 rounded-xl border border-indigo-300 bg-indigo-50/30 text-xs font-extrabold text-center text-stone-900 focus:border-indigo-600 focus:bg-white focus:outline-none" />
+              <button type="button" onclick="stepDailySalesInput('${escHtml(rcp.id)}', 1)"
+                class="w-7 h-8 rounded-xl bg-indigo-100 text-indigo-800 text-xs font-extrabold active:bg-indigo-200 shrink-0">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateDailySalesListOnly() {
+  const el = document.getElementById('dailySalesListContainer');
+  if (el) el.innerHTML = buildDailySalesListHtml();
+}
+
 function scrollToDailyAuthSection() {
-  const el = document.getElementById('dailyAuthSaveSection');
+  const targetId = STATE.dailySubMode === 'sales' ? 'dailySalesAuthSaveSection' : 'dailyAuthSaveSection';
+  const pinId = STATE.dailySubMode === 'sales' ? 'dailySalesAuth_pin' : 'dailyAuth_pin';
+  const el = document.getElementById(targetId);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const pinEl = document.getElementById('dailyAuth_pin');
+    const pinEl = document.getElementById(pinId);
     if (pinEl) setTimeout(() => pinEl.focus(), 350);
   }
 }
@@ -369,17 +547,27 @@ function scrollToDailyAuthSection() {
 function renderDailyTab(main) {
   const [yStr, mStr, dStr] = STATE.selectedDate.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const dirtyCount = countDailyDraftsForDate(STATE.selectedDate);
+  const isSalesMode = STATE.dailySubMode === 'sales';
+  const dirtyCount = isSalesMode
+    ? countDailySalesDraftsForDate(STATE.selectedDate)
+    : countDailyDraftsForDate(STATE.selectedDate);
 
   const dayLogs = STATE.invDaily.filter(r => String(r.date).slice(0, 10) === STATE.selectedDate && r.picName);
   const uniquePics = [...new Set(dayLogs.map(r => String(r.picName).trim()).filter(Boolean))];
+
+  let totalCupSold = 0;
+  (STATE.recipes || []).forEach(rcp => {
+    totalCupSold += getEffectiveMenuSoldQty(STATE.selectedDate, rcp.id);
+  });
+
+  const recipeCats = ['ALL', ...new Set((STATE.recipes || []).map(r => String(r.category || 'Signature').trim()).filter(Boolean))];
 
   main.innerHTML = `
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-extrabold text-stone-900">📋 Daily Inventory Bar</h2>
-          <p class="text-[10px] text-stone-500">CL = Awal + IN - OUT - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-stone-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
+          <p class="text-[10px] text-stone-500">CL = Awal + IN - OUT (POS) - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-stone-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="dailyDirtyBadge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
@@ -392,6 +580,25 @@ function renderDailyTab(main) {
             ${STATE.dailyFilterOpen ? '▲ Tutup' : '▼ Filter'}
           </button>
         </div>
+      </div>
+
+      <!-- Pengalih Mode: Stok Bahan (IN/Waste) vs Penjualan Menu (Auto-OUT) -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
+        <button type="button" onclick="STATE.dailySubMode='stock'; renderCurrentTab();"
+          class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition ${
+            !isSalesMode ? 'bg-stone-900 text-white shadow-sm' : 'text-stone-600'
+          }">
+          📦 Stok Bahan (IN & Waste)
+        </button>
+        <button type="button" onclick="STATE.dailySubMode='sales'; renderCurrentTab();"
+          class="py-2 px-2 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1.5 ${
+            isSalesMode ? 'bg-indigo-600 text-white shadow-sm' : 'text-stone-600'
+          }">
+          <span>🧾 Penjualan Menu</span>
+          <span id="dailySalesTotalCupBadge" class="px-1.5 py-0.2 rounded-full text-[9px] ${
+            isSalesMode ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
+          }">${formatNum(totalCupSold)} cup</span>
+        </button>
       </div>
 
       ${STATE.dailyFilterOpen ? `
@@ -418,61 +625,108 @@ function renderDailyTab(main) {
           </select>
         </div>
 
-        <div class="flex items-center gap-1.5">
-          <div class="relative flex-1 flex items-center">
-            <input id="dailySearchInput" type="text" value="${escHtml(STATE.dailySearch)}"
-              oninput="STATE.dailySearch=this.value; updateDailyListOnly();"
-              placeholder="Cari nama bahan..."
-              class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
-            <button type="button" onclick="STATE.dailySearch=''; const el=document.getElementById('dailySearchInput'); if(el) el.value=''; updateDailyListOnly();"
-              class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
-          </div>
-          <button type="button" onclick="STATE.dailyOnlyActive=!STATE.dailyOnlyActive; renderCurrentTab();"
-            class="px-2.5 py-1.5 rounded-xl text-[10px] font-bold shrink-0 border ${
-              STATE.dailyOnlyActive
-                ? 'bg-amber-600 text-white border-amber-600'
-                : 'bg-stone-50 text-stone-700 border-stone-200'
-            }">
-            ${STATE.dailyOnlyActive ? '✓ Diisi Saja' : 'Diisi Saja'}
-          </button>
-          <button type="button" onclick="downloadDailyPdf()" title="Download PDF Harian"
-            class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
-            📄 PDF
-          </button>
-        </div>
-
-        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          ${['ALL', ...SUB_CATEGORIES].map(cat => `
-            <button onclick="STATE.dailyCatFilter='${cat}'; renderCurrentTab();"
-              class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                STATE.dailyCatFilter === cat ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'
+        ${!isSalesMode ? `
+          <div class="flex items-center gap-1.5">
+            <div class="relative flex-1 flex items-center">
+              <input id="dailySearchInput" type="text" value="${escHtml(STATE.dailySearch)}"
+                oninput="STATE.dailySearch=this.value; updateDailyListOnly();"
+                placeholder="Cari nama bahan..."
+                class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
+              <button type="button" onclick="STATE.dailySearch=''; const el=document.getElementById('dailySearchInput'); if(el) el.value=''; updateDailyListOnly();"
+                class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
+            </div>
+            <button type="button" onclick="STATE.dailyOnlyActive=!STATE.dailyOnlyActive; renderCurrentTab();"
+              class="px-2.5 py-1.5 rounded-xl text-[10px] font-bold shrink-0 border ${
+                STATE.dailyOnlyActive
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-stone-50 text-stone-700 border-stone-200'
               }">
-              ${cat === 'ALL' ? 'Semua' : cat}
+              ${STATE.dailyOnlyActive ? '✓ Ada Mutasi' : 'Ada Mutasi'}
             </button>
-          `).join('')}
-        </div>
+            <button type="button" onclick="downloadDailyPdf()" title="Download PDF Harian"
+              class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
+              📄 PDF
+            </button>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            ${['ALL', ...SUB_CATEGORIES].map(cat => `
+              <button onclick="STATE.dailyCatFilter='${cat}'; renderCurrentTab();"
+                class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+                  STATE.dailyCatFilter === cat ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'
+                }">
+                ${cat === 'ALL' ? 'Semua' : cat}
+              </button>
+            `).join('')}
+          </div>
+        ` : `
+          <div class="flex items-center gap-1.5">
+            <div class="relative flex-1 flex items-center">
+              <input id="dailySalesSearchInput" type="text" value="${escHtml(STATE.dailySalesSearch)}"
+                oninput="STATE.dailySalesSearch=this.value; updateDailySalesListOnly();"
+                placeholder="Cari nama menu terjual..."
+                class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white text-xs focus:border-indigo-600 focus:outline-none" />
+              <button type="button" onclick="STATE.dailySalesSearch=''; const el=document.getElementById('dailySalesSearchInput'); if(el) el.value=''; updateDailySalesListOnly();"
+                class="absolute right-2 text-stone-400 text-xs font-bold">✕</button>
+            </div>
+            <button type="button" onclick="downloadDailyPdf()" title="Download PDF Harian"
+              class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold shrink-0 active:scale-95">
+              📄 PDF
+            </button>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            ${recipeCats.map(cat => `
+              <button onclick="STATE.dailySalesCatFilter='${escHtml(cat)}'; renderCurrentTab();"
+                class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+                  STATE.dailySalesCatFilter === cat ? 'bg-indigo-600 text-white' : 'bg-stone-100 text-stone-600'
+                }">
+                ${cat === 'ALL' ? 'Semua Menu' : escHtml(cat)}
+              </button>
+            `).join('')}
+          </div>
+        `}
       ` : ''}
     </section>
 
-    <section id="dailyListContainer" class="space-y-2 mb-3">
-      ${buildDailyListHtml()}
-    </section>
+    ${!isSalesMode ? `
+      <section id="dailyListContainer" class="space-y-2 mb-3">
+        ${buildDailyListHtml()}
+      </section>
 
-    <!-- Verifikasi PIC + PIN & Simpan Daily Inventory -->
-    <section id="dailyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
-      ${renderPicPinBoxHtml('dailyAuth', 'PIC Penginput Daily Inventory')}
-      <button onclick="submitDailyInventoryBatch()"
-        class="w-full py-3 rounded-2xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
-        💾 Simpan Data Harian (${STATE.selectedDate})
-      </button>
-    </section>
+      <section id="dailyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
+        ${renderPicPinBoxHtml('dailyAuth', 'PIC Penginput IN & Waste Harian')}
+        <button onclick="submitDailyInventoryBatch()"
+          class="w-full py-3 rounded-2xl bg-amber-600 text-white font-extrabold text-xs shadow-md active:scale-95">
+          💾 Simpan IN & Waste (${STATE.selectedDate})
+        </button>
+      </section>
+    ` : `
+      <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl px-3.5 py-2.5 mb-3 text-[11px] text-indigo-950">
+        <b>Mode POS Deduction:</b> Isi jumlah penjualan per menu untuk tanggal <b>${STATE.selectedDate}</b>. Kolom <b>OUT</b> dan <b>CL</b> pada setiap bahan baku akan terpotong & terhubung otomatis.
+      </div>
+
+      <section id="dailySalesListContainer" class="space-y-2 mb-3">
+        ${buildDailySalesListHtml()}
+      </section>
+
+      <section id="dailySalesAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
+        ${renderPicPinBoxHtml('dailySalesAuth', 'PIC Penginput Penjualan Menu')}
+        <button onclick="submitDailyMenuSalesBatch()"
+          class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-extrabold text-xs shadow-md active:scale-95">
+          🤖 Simpan Penjualan & Potong Stok Otomatis (${STATE.selectedDate})
+        </button>
+      </section>
+    `}
 
     <!-- Sticky Bottom Bar saat ada draft perubahan -->
     <div id="dailyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-16 left-0 right-0 z-40 px-3 pointer-events-none">
       <div class="max-w-lg mx-auto bg-stone-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
-        <span id="dailyStickyCount" class="text-[11px] font-bold text-amber-300">${dirtyCount} bahan siap disimpan</span>
+        <span id="dailyStickyCount" class="text-[11px] font-bold text-amber-300">
+          ${isSalesMode ? `${dirtyCount} menu siap dipotong ke stok` : `${dirtyCount} bahan siap disimpan`}
+        </span>
         <button type="button" onclick="scrollToDailyAuthSection()"
-          class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[11px] font-extrabold active:scale-95">
+          class="px-3 py-1.5 rounded-xl ${isSalesMode ? 'bg-indigo-600' : 'bg-amber-600'} text-white text-[11px] font-extrabold active:scale-95">
           Verifikasi & Simpan ↓
         </button>
       </div>
@@ -496,17 +750,16 @@ async function submitDailyInventoryBatch() {
       const saved = getDailySavedSummary(dateStr, ing.id);
       const rec = getDailyRecord(dateStr, ing.id);
       const deltaIn = Math.round((rec.inQty - saved.inQty) * 10000) / 10000;
-      const deltaOut = Math.round((rec.outQty - saved.outQty) * 10000) / 10000;
       const deltaWaste = Math.round((rec.wasteQty - saved.wasteQty) * 10000) / 10000;
 
-      if (deltaIn !== 0 || deltaOut !== 0 || deltaWaste !== 0) {
+      if (deltaIn !== 0 || deltaWaste !== 0) {
         entries.push({
           ingId: ing.id,
           ingName: ing.name,
           subCategory: ing.subCategory,
           unit: ing.unit,
           inQty: deltaIn,
-          outQty: deltaOut,
+          outQty: 0,
           wasteQty: deltaWaste
         });
       }
@@ -519,7 +772,7 @@ async function submitDailyInventoryBatch() {
       if (k.startsWith(prefix)) delete STATE.draftDaily[k];
     });
     renderCurrentTab();
-    showToast('Tidak ada selisih perubahan angka baru untuk disimpan.');
+    showToast('Tidak ada selisih perubahan IN atau Waste baru untuk disimpan.');
     return;
   }
 
@@ -536,6 +789,51 @@ async function submitDailyInventoryBatch() {
     Object.keys(STATE.draftDaily).forEach(k => {
       if (k.startsWith(prefix)) delete STATE.draftDaily[k];
     });
+    renderCurrentTab();
+  }
+}
+
+async function submitDailyMenuSalesBatch() {
+  const auth = getPicPinValues('dailySalesAuth');
+  if (!auth) return;
+
+  const dateStr = STATE.selectedDate;
+  const recipes = Array.isArray(STATE.recipes) ? STATE.recipes : [];
+  const sales = [];
+
+  recipes.forEach(rcp => {
+    const draftKey = `${dateStr}__${rcp.id}`;
+    const hasDraft = STATE.draftDailySales[draftKey] !== undefined;
+    const qty = getEffectiveMenuSoldQty(dateStr, rcp.id);
+    if (hasDraft || qty > 0) {
+      sales.push({
+        recipeId: rcp.id,
+        recipeName: rcp.name,
+        category: rcp.category || 'Signature',
+        soldQty: qty
+      });
+    }
+  });
+
+  if (sales.length === 0) {
+    showToast('Isi minimal 1 menu terjual terlebih dahulu.');
+    return;
+  }
+
+  const ok = await postToBackend({
+    action: 'saveDailyMenuSales',
+    date: dateStr,
+    picName: auth.picName,
+    pin: auth.pin,
+    sales
+  }, `Penjualan menu ${dateStr} tersimpan & OUT bahan terhitung otomatis!`);
+
+  if (ok) {
+    const prefix = `${dateStr}__`;
+    Object.keys(STATE.draftDailySales).forEach(k => {
+      if (k.startsWith(prefix)) delete STATE.draftDailySales[k];
+    });
+    STATE.dailySubMode = 'stock';
     renderCurrentTab();
   }
 }
@@ -694,7 +992,6 @@ function buildMonthlyListHtml() {
           </div>
         </div>
 
-        <!-- Baris Ringkas: Total IN, OUT, Waste, CL -->
         <div class="grid grid-cols-4 gap-1.5 pt-2 border-t border-stone-100 text-[11px]">
           <div class="px-2 py-1 rounded-lg bg-emerald-50/60">
             <span class="text-[9px] text-emerald-800 block font-bold">Total IN</span>
@@ -714,7 +1011,6 @@ function buildMonthlyListHtml() {
           </div>
         </div>
 
-        <!-- Strip Selisih & Tombol Expand Rincian Rupiah -->
         <div class="flex items-center justify-between text-[10px] pt-0.5">
           <div class="flex items-center gap-3">
             <span class="text-stone-500">Selisih: <b id="monthlySelisih_${escHtml(ing.id)}" class="font-extrabold ${
@@ -728,7 +1024,6 @@ function buildMonthlyListHtml() {
           </button>
         </div>
 
-        <!-- Rincian Rupiah (Expandable) -->
         <div id="monthlyDetail_${escHtml(ing.id)}" class="hidden grid grid-cols-2 gap-1.5 text-[11px] pt-1 border-t border-stone-100">
           <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-50/50 border border-amber-100">
             <span class="text-[10px] text-amber-900">Pemakaian:</span>
@@ -790,7 +1085,6 @@ function renderMonthlyTab(main) {
         </div>
       </div>
 
-      <!-- Ringkasan Rupiah Bulanan -->
       <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-bold text-stone-600">Total Value Stok Fisik (SO):</span>
@@ -866,7 +1160,6 @@ function renderMonthlyTab(main) {
       ${buildMonthlyListHtml()}
     </section>
 
-    <!-- Verifikasi PIC + PIN & Simpan Stock Opname -->
     <section id="monthlyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-md border border-stone-200 space-y-2.5 mb-14">
       ${renderPicPinBoxHtml('monthlyAuth', 'PIC Penginput Stock Opname (SO)')}
       <button onclick="submitMonthlyAuditBatch()"
@@ -875,7 +1168,6 @@ function renderMonthlyTab(main) {
       </button>
     </section>
 
-    <!-- Sticky Bottom Bar saat ada draft SO -->
     <div id="monthlyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-16 left-0 right-0 z-40 px-3 pointer-events-none">
       <div class="max-w-lg mx-auto bg-stone-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
         <span id="monthlyStickyCount" class="text-[11px] font-bold text-amber-300">${dirtyCount} angka SO siap disimpan</span>
