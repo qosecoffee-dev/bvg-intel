@@ -22,43 +22,28 @@ if (!STATE.selectedDate) {
   STATE.selectedDate = _getTodayLocalSafe();
 }
 
-// Konversi semua format tanggal Google Sheets (ISO UTC / DD/MM/YYYY / YYYY-M-D) ke YYYY-MM-DD lokal
 function normalizeInvDateStr(raw) {
+  if (typeof normalizeDateToLocalYmd === 'function') return normalizeDateToLocalYmd(raw);
   if (!raw) return '';
-  if (raw instanceof Date && !isNaN(raw.getTime())) {
-    return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
-  }
   const s = String(raw).trim();
-  if (!s) return '';
-
   if (s.includes('T')) {
     const dt = new Date(s);
     if (!isNaN(dt.getTime())) {
       return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     }
   }
-
-  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  if (m) {
-    return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
-  }
-
-  m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-  if (m) {
-    return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-  }
-
-  return s.slice(0, 10);
+  const m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : s.slice(0, 10);
 }
 
 function _matchIngRow(row, ingId, ingName) {
-  const rId = String(row.ingId ?? row.ingredientId ?? row.id ?? '').trim();
+  const rId = String(row.ingId ?? row.ingredientId ?? row.idBahan ?? row.id ?? '').trim();
   const targetId = String(ingId ?? '').trim();
   if (rId && targetId && rId === targetId) return true;
 
-  const rName = String(row.ingName ?? row.name ?? row.namaBahan ?? '').trim().toLowerCase();
+  const rName = String(row.ingName ?? row.namaBahan ?? row.name ?? '').trim().toLowerCase();
   const targetName = String(ingName ?? '').trim().toLowerCase();
-  if (!rId && rName && targetName && rName === targetName) return true;
+  if (rName && targetName && rName === targetName) return true;
 
   return false;
 }
@@ -319,7 +304,7 @@ function buildDailyListHtml() {
     return `
       <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-300 space-y-2.5">
         <p class="text-xs font-semibold text-zinc-600">Data master bahan baku belum termuat dari Google Sheets.</p>
-        <button type="button" onclick="if(typeof syncAllData==='function'){syncAllData();}else{location.reload();}"
+        <button type="button" onclick="if(typeof syncAllData==='function'){syncAllData(true);}else{location.reload();}"
           class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-sm active:scale-95">
           ↻ Sinkronkan Data Sekarang
         </button>
@@ -617,8 +602,13 @@ function renderDailyTab(main) {
     ? countDailySalesDraftsForDate(STATE.selectedDate)
     : countDailyDraftsForDate(STATE.selectedDate);
 
-  const dayLogs = (STATE.invDaily || []).filter(r => normalizeInvDateStr(r.date) === STATE.selectedDate && r.picName);
-  const uniquePics = [...new Set(dayLogs.map(r => String(r.picName).trim()).filter(Boolean))];
+  const allDaily = Array.isArray(STATE.invDaily) ? STATE.invDaily : [];
+  const rowsOnSelectedDate = allDaily.filter(r => normalizeInvDateStr(r.date) === STATE.selectedDate);
+  const uniquePics = [...new Set(rowsOnSelectedDate.map(r => String(r.picName || '').trim()).filter(Boolean))];
+
+  // Cari tanggal terbaru yang punya data jika tanggal saat ini kosong
+  const availableDates = [...new Set(allDaily.map(r => normalizeInvDateStr(r.date)).filter(Boolean))].sort();
+  const latestAvailableDate = availableDates.length > 0 ? availableDates[availableDates.length - 1] : '';
 
   const recipes = getActiveNormalizedRecipes();
   let totalCupSold = 0;
@@ -639,7 +629,10 @@ function renderDailyTab(main) {
       <div class="flex items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-bold text-zinc-900">Daily Inventory Bar</h2>
-          <p class="text-[10px] text-zinc-500">CL = Awal + IN - OUT (POS) - WASTE ${uniquePics.length > 0 ? `• PIC: <b class="text-zinc-700">${escHtml(uniquePics.join(', '))}</b>` : ''}</p>
+          <p class="text-[10px] text-zinc-500">
+            ${rowsOnSelectedDate.length} mutasi tgl ini (Total ${allDaily.length} log)
+            ${uniquePics.length > 0 ? `• PIC: <b class="text-zinc-700">${escHtml(uniquePics.join(', '))}</b>` : ''}
+          </p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <span id="dailyDirtyBadge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
@@ -653,6 +646,22 @@ function renderDailyTab(main) {
           </button>
         </div>
       </div>
+
+      ${rowsOnSelectedDate.length === 0 ? `
+        <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-[11px]">
+          ${allDaily.length === 0 ? `
+            <span class="text-amber-950">⚠️ <b>0 log mutasi</b> diterima dari Google Sheets. Pastikan <b>Code.gs</b> mengirim data mutasi harian.</span>
+          ` : `
+            <span class="text-amber-950">Belum ada input di <b>${STATE.selectedDate}</b>. Data terakhir ada di <b>${latestAvailableDate}</b>.</span>
+            ${latestAvailableDate ? `
+              <button type="button" onclick="STATE.selectedDate='${latestAvailableDate}'; renderCurrentTab();"
+                class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold shrink-0 active:scale-95">
+                Buka ${latestAvailableDate}
+              </button>
+            ` : ''}
+          `}
+        </div>
+      ` : ''}
 
       <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
         <button type="button" onclick="STATE.dailySubMode='stock'; renderCurrentTab();"
@@ -790,7 +799,6 @@ function renderDailyTab(main) {
       </section>
     `}
 
-    <!-- Sticky Bottom Bar di atas navigasi bawah -->
     <div id="dailyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-20 left-0 right-0 z-20 px-3 pointer-events-none">
       <div class="max-w-lg mx-auto bg-zinc-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
         <span id="dailyStickyCount" class="text-[11px] font-bold text-amber-300">
