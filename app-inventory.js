@@ -363,7 +363,7 @@ function buildDailyListHtml() {
 
           <div>
             <label class="block text-[9px] font-extrabold text-indigo-700 uppercase mb-1 text-right" title="Otomatis dari Penjualan Menu">
-              OUT 🤖
+              OUT (POS)
             </label>
             <div class="w-full px-2 py-2 rounded-xl border border-indigo-200 bg-indigo-50/60 text-xs font-extrabold text-right text-indigo-900">
               ${formatNum(rec.outQty)}
