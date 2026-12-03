@@ -1,6 +1,10 @@
 // ==================== PO & VENDOR DIRECTORY TAB ====================
 if (STATE.poSearch === undefined) STATE.poSearch = '';
 
+const _escJsPo = typeof escAttrJs === 'function'
+  ? escAttrJs
+  : (str) => escHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
 function setPoDateParts(year, month, day) {
   const y = Number(year);
   const m = Number(month);
@@ -64,9 +68,9 @@ function buildPoListHtml() {
           <h3 class="text-xs font-bold text-zinc-900 mt-1 leading-snug">${escHtml(po.ingName)}</h3>
         </div>
         <div class="flex gap-1 shrink-0">
-          <button onclick='openPurchaseOrderModal(${JSON.stringify(po).replace(/'/g, "'")})' title="Edit PO"
+          <button onclick="openPurchaseOrderModal('${_escJsPo(po.poId)}')" title="Edit PO"
             class="w-7 h-7 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs flex items-center justify-center active:scale-95">✏️</button>
-          <button onclick="deletePoAction('${escHtml(po.poId)}')" title="Hapus PO"
+          <button onclick="deletePoAction('${_escJsPo(po.poId)}')" title="Hapus PO"
             class="w-7 h-7 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs flex items-center justify-center active:scale-95">🗑️</button>
         </div>
       </div>
@@ -127,9 +131,9 @@ function buildVendorListHtml() {
           <h3 class="text-xs font-bold text-zinc-900 mt-1 leading-snug">${escHtml(v.ingName)}</h3>
         </div>
         <div class="flex gap-1 shrink-0">
-          <button onclick='openAddVendorModal(${JSON.stringify(v).replace(/'/g, "'")})' title="Edit Supplier"
+          <button onclick="openAddVendorModal('${_escJsPo(v.vendorId)}')" title="Edit Supplier"
             class="w-7 h-7 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs flex items-center justify-center active:scale-95">✏️</button>
-          <button onclick="deleteVendorAction('${escHtml(v.vendorId)}')" title="Hapus Supplier"
+          <button onclick="deleteVendorAction('${_escJsPo(v.vendorId)}')" title="Hapus Supplier"
             class="w-7 h-7 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs flex items-center justify-center active:scale-95">🗑️</button>
         </div>
       </div>
@@ -265,12 +269,16 @@ function renderPoVendorTab(main) {
   `;
 }
 
-function openPurchaseOrderModal(editPo = null, preselectIngId = null) {
+function openPurchaseOrderModal(editPoOrId = null, preselectIngId = null) {
+  const editPo = (editPoOrId && typeof editPoOrId === 'string')
+    ? (STATE.purchaseOrders.find(x => String(x.poId) === String(editPoOrId)) || null)
+    : editPoOrId;
+
   const sorted = getSortedIngredients();
   const targetIngId = editPo ? editPo.ingId : (preselectIngId || '');
   const selectedIng = targetIngId ? sorted.find(x => String(x.id) === String(targetIngId)) : null;
   const autoStock = editPo ? editPo.sisaStock : (selectedIng ? getCurrentStock(selectedIng.id) : 0);
-  const unitLabel = selectedIng ? selectedIng.unit : 'unit';
+  const unitLabel = selectedIng ? selectedIng.unit : (editPo ? editPo.unit : 'unit');
 
   window._acCallbacks['poAc'] = (ing) => {
     const stockEl = document.getElementById('poSisaStock');
@@ -314,7 +322,7 @@ function openPurchaseOrderModal(editPo = null, preselectIngId = null) {
 
       ${renderPicPinBoxHtml('poAuth', 'PIC Pengaju Purchasing Order')}
 
-      <button onclick="submitPurchaseOrderForm('${editPo ? escHtml(editPo.poId) : ''}')"
+      <button onclick="submitPurchaseOrderForm('${editPo ? _escJsPo(editPo.poId) : ''}')"
         class="w-full py-3 rounded-2xl bg-amber-600 text-white font-bold text-xs shadow-sm active:scale-95">
         Save Order (${STATE.poDate})
       </button>
@@ -363,7 +371,11 @@ async function deletePoAction(poId) {
   await postToBackend({ action: 'deletePurchaseOrder', poId }, 'Item order dihapus');
 }
 
-function openAddVendorModal(editVendor = null) {
+function openAddVendorModal(editVendorOrId = null) {
+  const editVendor = (editVendorOrId && typeof editVendorOrId === 'string')
+    ? (STATE.vendors.find(x => String(x.vendorId) === String(editVendorOrId)) || null)
+    : editVendorOrId;
+
   const selId = editVendor ? editVendor.ingId : '';
 
   window._acCallbacks['vndAc'] = () => {
@@ -392,7 +404,7 @@ function openAddVendorModal(editVendor = null) {
         <input id="vndSup3" type="text" value="${escHtml(editVendor ? (editVendor.supplier3 || '') : '')}" placeholder="Supplier cadangan 2 (opsional)"
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
-      <button onclick="submitVendorForm('${editVendor ? escHtml(editVendor.vendorId) : ''}')"
+      <button onclick="submitVendorForm('${editVendor ? _escJsPo(editVendor.vendorId) : ''}')"
         class="w-full py-3 rounded-2xl bg-zinc-900 text-white font-bold text-xs shadow-sm active:scale-95">
         Simpan Supplier
       </button>
@@ -456,41 +468,42 @@ function downloadDailyPdf() {
   doc.text('QOSE COFFEE — DAILY INVENTORY BAR', 14, 15);
   doc.setFontSize(8.5);
   doc.setFont(undefined, 'normal');
-  doc.text(`Tanggal: ${dateStr}   |   Rumus: CL = IN - OUT - WASTE   |   PIC Terakhir: ${lastPic}`, 14, 21);
+  doc.text(`Tanggal: ${dateStr}   |   Rumus: CL = Awal + IN - OUT - WASTE   |   PIC Terakhir: ${lastPic}`, 14, 21);
 
   const body = sorted.map((ing, idx) => {
     const rec = getDailyRecord(dateStr, ing.id);
-    const cl = rec.inQty - rec.outQty - rec.wasteQty;
     return [
       idx + 1,
       ing.name,
       ing.subCategory,
       ing.unit,
+      formatNum(rec.prevCl),
       formatNum(rec.inQty),
       formatNum(rec.outQty),
       formatNum(rec.wasteQty),
-      formatNum(cl),
+      formatNum(rec.clQty),
       rec.picName || '-'
     ];
   });
 
   doc.autoTable({
     startY: 25,
-    head: [['No', 'Nama Bahan', 'Kategori', 'Sat', 'IN', 'OUT', 'Waste', 'CL', 'PIC']],
+    head: [['No', 'Nama Bahan', 'Kategori', 'Sat', 'Awal', 'IN', 'OUT', 'Waste', 'CL', 'PIC']],
     body,
-    styles: { fontSize: 7.2, cellPadding: 1.6, lineColor: [220, 220, 220], lineWidth: 0.1 },
+    styles: { fontSize: 7.0, cellPadding: 1.5, lineColor: [220, 220, 220], lineWidth: 0.1 },
     headStyles: { fillColor: [28, 25, 23], textColor: 255, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [250, 250, 249] },
     columnStyles: {
-      0: { cellWidth: 9, halign: 'center' },
-      1: { cellWidth: 48 },
-      2: { cellWidth: 26 },
-      3: { cellWidth: 13, halign: 'center' },
-      4: { cellWidth: 16, halign: 'right' },
-      5: { cellWidth: 16, halign: 'right' },
-      6: { cellWidth: 16, halign: 'right', textColor: [190, 18, 60] },
-      7: { cellWidth: 18, halign: 'right', fontStyle: 'bold' },
-      8: { cellWidth: 20, halign: 'center' }
+      0: { cellWidth: 8, halign: 'center' },
+      1: { cellWidth: 44 },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 12, halign: 'center' },
+      4: { cellWidth: 14, halign: 'right' },
+      5: { cellWidth: 14, halign: 'right' },
+      6: { cellWidth: 14, halign: 'right' },
+      7: { cellWidth: 14, halign: 'right', textColor: [190, 18, 60] },
+      8: { cellWidth: 16, halign: 'right', fontStyle: 'bold' },
+      9: { cellWidth: 22, halign: 'center' }
     }
   });
 
@@ -512,13 +525,19 @@ function downloadMonthlyPdf() {
     : '-';
 
   const dayMap = {};
-  STATE.invDaily.filter(r => String(r.monthKey) === mKey).forEach(r => {
-    const i = Number(r.inQty) || 0;
-    const o = Number(r.outQty) || 0;
-    const w = Number(r.wasteQty) || 0;
-    dayMap[`${r.ingId}__${Number(r.day)}`] = {
-      i, o, w, c: i - o - w
-    };
+  STATE.invDaily.forEach(r => {
+    const rMonth = typeof extractMonthKeyFromRow === 'function'
+      ? extractMonthKeyFromRow(r)
+      : String(r.monthKey || r.date || '').slice(0, 7);
+    if (rMonth !== mKey) return;
+    const dayNum = Number(r.day) || Number(String(r.date || '').slice(8, 10)) || 0;
+    if (!dayNum) return;
+    const key = `${r.ingId}__${dayNum}`;
+    if (!dayMap[key]) dayMap[key] = { i: 0, o: 0, w: 0, c: 0 };
+    dayMap[key].i += Number(r.inQty) || 0;
+    dayMap[key].o += Number(r.outQty) || 0;
+    dayMap[key].w += Number(r.wasteQty) || 0;
+    dayMap[key].c = dayMap[key].i - dayMap[key].o - dayMap[key].w;
   });
 
   let grandTotalValueSo = 0;
@@ -698,7 +717,9 @@ function downloadMonthlyPdf() {
 function downloadSingleRecipeHppPdf(recipeId) {
   const doc = createPdfDoc('p');
   if (!doc) return;
-  const recipes = STATE.recipes.map(normalizeRecipe);
+  const recipes = typeof getNormalizedRecipes === 'function'
+    ? getNormalizedRecipes()
+    : STATE.recipes.map(normalizeRecipe);
   const r = recipes.find(x => String(x.id) === String(recipeId));
   if (!r) return;
 
@@ -782,7 +803,9 @@ function downloadSingleRecipeHppPdf(recipeId) {
 function downloadSingleRecipeSopPdf(recipeId) {
   const doc = createPdfDoc('p');
   if (!doc) return;
-  const recipes = STATE.recipes.map(normalizeRecipe);
+  const recipes = typeof getNormalizedRecipes === 'function'
+    ? getNormalizedRecipes()
+    : STATE.recipes.map(normalizeRecipe);
   const r = recipes.find(x => String(x.id) === String(recipeId));
   if (!r) return;
 
