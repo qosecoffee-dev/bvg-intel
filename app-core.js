@@ -195,13 +195,16 @@ function toggleSidebarNav() {
 }
 
 // ==================== FORMATTERS & HELPERS ====================
+const _HTML_ESC_MAP = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+};
+
 function escHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, ''');
+  return String(str ?? '').replace(/[&<>"']/g, (ch) => _HTML_ESC_MAP[ch]);
 }
 const escapeHtml = escHtml;
 
