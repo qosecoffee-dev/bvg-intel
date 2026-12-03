@@ -130,14 +130,77 @@ const SUB_CATEGORIES = [
   'Other Base'
 ];
 
+// ==================== SIDEBAR NAVIGATION HELPERS ====================
+function applySidebarExpandedState(expanded) {
+  const sidebar = document.getElementById('leftSidebar');
+  const shell = document.getElementById('contentShell');
+  const icon = document.getElementById('sidebarExpandIcon');
+  if (!sidebar) return;
+
+  sidebar.setAttribute('data-expanded', expanded ? 'true' : 'false');
+  sidebar.classList.remove('w-60', 'w-16');
+  sidebar.classList.add(expanded ? 'w-60' : 'w-16');
+
+  if (shell) {
+    shell.classList.remove('md:pl-60', 'md:pl-16');
+    shell.classList.add(expanded ? 'md:pl-60' : 'md:pl-16');
+  }
+  document.documentElement.style.setProperty('--sidebar-offset', expanded ? '15rem' : '4rem');
+
+  sidebar.querySelectorAll('.sidebar-label').forEach(lbl => {
+    lbl.classList.toggle('hidden', !expanded);
+  });
+
+  if (icon) {
+    icon.innerHTML = expanded
+      ? '<path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />'
+      : '<path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />';
+  }
+}
+
+function toggleSidebarWidth() {
+  const sidebar = document.getElementById('leftSidebar');
+  const cur = sidebar ? sidebar.getAttribute('data-expanded') !== 'false' : true;
+  const next = !cur;
+  try {
+    localStorage.setItem('bvg_sidebar_expanded', next ? '1' : '0');
+  } catch (e) {}
+  applySidebarExpandedState(next);
+}
+
+function openMobileSidebar() {
+  const sidebar = document.getElementById('leftSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (sidebar) sidebar.classList.remove('-translate-x-full');
+  if (backdrop) backdrop.classList.remove('hidden');
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById('leftSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (sidebar) sidebar.classList.add('-translate-x-full');
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+function toggleSidebarNav() {
+  if (window.innerWidth < 768) {
+    const sidebar = document.getElementById('leftSidebar');
+    const isClosed = sidebar ? sidebar.classList.contains('-translate-x-full') : true;
+    if (isClosed) openMobileSidebar();
+    else closeMobileSidebar();
+  } else {
+    toggleSidebarWidth();
+  }
+}
+
 // ==================== FORMATTERS & HELPERS ====================
 function escHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, ''');
 }
 const escapeHtml = escHtml;
 
@@ -169,7 +232,7 @@ function showToast(msg, duration = 2600) {
   if (!el) {
     el = document.createElement('div');
     el.id = 'globalToast';
-    el.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[999] px-4 py-2 rounded-full bg-stone-900 text-white text-xs font-semibold shadow-lg pointer-events-none';
+    el.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[999] px-4 py-2 rounded-full bg-zinc-900 text-white text-xs font-semibold shadow-lg pointer-events-none';
     document.body.appendChild(el);
   }
   el.textContent = msg;
@@ -213,50 +276,50 @@ function openSettingsModal() {
     `<option value="${escHtml(t.nama)}" ${idx === 0 ? 'selected' : ''}>${escHtml(t.nama)} (${escHtml(t.jabatan)})</option>`
   ).join('');
 
-  openModal('⚙️ Pengaturan Koneksi Google Sheets', `
+  openModal('Pengaturan Koneksi Google Sheets', `
     <div class="space-y-3">
       <div>
         <div class="flex items-center justify-between mb-1">
-          <label class="text-xs font-bold text-stone-700">URL Web App Google Apps Script</label>
-          <span id="urlLockBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-stone-700 font-bold">
-            🔒 Terkunci Otomatis
+          <label class="text-xs font-bold text-zinc-700">URL Web App Google Apps Script</label>
+          <span id="urlLockBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-zinc-700 font-bold">
+            Terkunci Otomatis
           </span>
         </div>
         <textarea id="settingsGasUrl" rows="3" readonly disabled
-          class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-100 text-stone-500 text-xs font-mono cursor-not-allowed select-none">${escHtml(STATE.gasUrl)}</textarea>
+          class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-100 text-zinc-500 text-xs font-mono cursor-not-allowed select-none">${escHtml(STATE.gasUrl)}</textarea>
       </div>
 
-      <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-stone-600">
+      <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-zinc-600">
         <b>Status Terakhir:</b> ${escHtml(STATE.lastSyncMsg)} (${escHtml(STATE.lastSyncTime)})
       </div>
 
       <!-- Panel Verifikasi PIN Head Bar untuk Buka Kunci URL -->
       <div id="urlUnlockSection" class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200 space-y-2">
-        <p class="text-[11px] font-extrabold text-amber-950">🔐 Buka Kunci Edit URL (Khusus Head Bar)</p>
-        <p class="text-[10px] text-stone-600">URL terpasang otomatis. Masukkan PIN dari sheet <b>Tim_Bar</b> jika ingin mengubah URL server.</p>
+        <p class="text-[11px] font-extrabold text-amber-950">Buka Kunci Edit URL (Khusus Head Bar)</p>
+        <p class="text-[10px] text-zinc-600">URL terpasang otomatis. Masukkan PIN dari sheet <b>Tim_Bar</b> jika ingin mengubah URL server.</p>
         <div class="grid grid-cols-5 gap-2">
           <div class="col-span-3">
-            <select id="unlockAdminPic" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-bold text-stone-900">
+            <select id="unlockAdminPic" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-bold text-zinc-900">
               ${picOptions || '<option value="">-- Data Tim Kosong --</option>'}
             </select>
           </div>
           <div class="col-span-2">
             <input id="unlockAdminPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="PIN ••••"
-              class="w-full px-2.5 py-2 rounded-xl border border-amber-400 bg-white text-xs font-extrabold text-center tracking-widest text-stone-900" />
+              class="w-full px-2.5 py-2 rounded-xl border border-amber-400 bg-white text-xs font-extrabold text-center tracking-widest text-zinc-900" />
           </div>
         </div>
-        <button type="button" onclick="unlockSettingsUrl()" class="w-full py-2 rounded-xl bg-stone-900 text-white font-bold text-xs active:scale-95">
-          🔓 Buka Kunci URL
+        <button type="button" onclick="unlockSettingsUrl()" class="w-full py-2 rounded-xl bg-zinc-900 text-white font-bold text-xs active:scale-95">
+          Buka Kunci URL
         </button>
       </div>
 
       <!-- Tombol Edit (Tersembunyi sampai PIN benar) -->
       <div id="urlActionButtons" class="hidden grid grid-cols-2 gap-2">
-        <button type="button" onclick="resetDefaultGasUrl()" class="py-2.5 rounded-xl bg-stone-200 text-stone-800 font-bold text-xs">
+        <button type="button" onclick="resetDefaultGasUrl()" class="py-2.5 rounded-xl bg-stone-200 text-zinc-800 font-bold text-xs">
           Reset Default
         </button>
         <button type="button" onclick="saveSettingsGasUrl()" class="py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
-          Simpan &amp; Sync
+          Simpan & Sync
         </button>
       </div>
     </div>
@@ -282,13 +345,13 @@ function unlockSettingsUrl() {
     return;
   }
   if (!isHeadBarRole(member.jabatan)) {
-    showToast('⛔ Hanya PIN Head Bar / Admin yang diizinkan!');
+    showToast('Hanya PIN Head Bar / Admin yang diizinkan!');
     return;
   }
 
   const sheetPin = String(member.pin ?? '').trim();
   if (!sheetPin || sheetPin !== pin) {
-    showToast('❌ PIN salah! Periksa PIN di sheet Tim_Bar.');
+    showToast('PIN salah! Periksa PIN di sheet Tim_Bar.');
     return;
   }
 
@@ -300,16 +363,16 @@ function unlockSettingsUrl() {
   if (urlBox) {
     urlBox.removeAttribute('readonly');
     urlBox.removeAttribute('disabled');
-    urlBox.className = 'w-full px-3 py-2 rounded-xl border-2 border-amber-500 bg-white text-stone-900 text-xs font-mono focus:outline-none';
+    urlBox.className = 'w-full px-3 py-2 rounded-xl border-2 border-amber-500 bg-white text-zinc-900 text-xs font-mono focus:outline-none';
   }
   if (badge) {
-    badge.textContent = '🔓 Kunci Terbuka';
+    badge.textContent = 'Kunci Terbuka';
     badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold';
   }
   if (unlockSec) unlockSec.classList.add('hidden');
   if (actionBtns) actionBtns.classList.remove('hidden');
 
-  showToast('🔓 Kunci URL berhasil dibuka!');
+  showToast('Kunci URL berhasil dibuka!');
 }
 
 function resetDefaultGasUrl() {
@@ -320,7 +383,7 @@ function resetDefaultGasUrl() {
 async function saveSettingsGasUrl() {
   const el = document.getElementById('settingsGasUrl');
   if (!el || el.disabled) {
-    showToast('🔒 Buka kunci URL dengan PIN terlebih dahulu!');
+    showToast('Buka kunci URL dengan PIN terlebih dahulu!');
     return;
   }
   const val = (el.value || '').trim();
@@ -344,22 +407,22 @@ function renderPicPinBoxHtml(prefix, subtitle = 'Verifikasi Penanggung Jawab (Wa
   return `
     <div class="p-3 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-extrabold text-amber-950">🔐 ${escHtml(subtitle)}</span>
+        <span class="text-[11px] font-extrabold text-amber-950">${escHtml(subtitle)}</span>
         <span class="text-[10px] text-amber-700 font-semibold">${STATE.teamBar.length} Tim Terdaftar</span>
       </div>
       <div class="grid grid-cols-5 gap-2">
         <div class="col-span-3">
-          <label class="block text-[10px] font-bold text-stone-600 mb-1">Nama PIC</label>
+          <label class="block text-[10px] font-bold text-zinc-600 mb-1">Nama PIC</label>
           <select id="${prefix}_pic" onchange="STATE.selectedPic=this.value; localStorage.setItem('qose_last_pic', this.value);"
-            class="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-bold text-stone-900 focus:border-amber-600 focus:outline-none">
+            class="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-xs font-bold text-zinc-900 focus:border-amber-600 focus:outline-none">
             <option value="">-- Pilih Nama --</option>
             ${options}
           </select>
         </div>
         <div class="col-span-2">
-          <label class="block text-[10px] font-bold text-stone-600 mb-1">PIN 4 Digit</label>
+          <label class="block text-[10px] font-bold text-zinc-600 mb-1">PIN 4 Digit</label>
           <input id="${prefix}_pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••"
-            class="w-full px-2.5 py-2 rounded-xl border border-amber-400 bg-white text-xs font-extrabold text-center tracking-widest text-stone-900 focus:border-amber-600 focus:outline-none" />
+            class="w-full px-2.5 py-2 rounded-xl border border-amber-400 bg-white text-xs font-extrabold text-center tracking-widest text-zinc-900 focus:border-amber-600 focus:outline-none" />
         </div>
       </div>
     </div>
@@ -414,13 +477,13 @@ function filterIngAc(prefix, query) {
     .slice(0, 25);
 
   if (matches.length === 0) {
-    listEl.innerHTML = `<div class="px-3 py-2 text-[11px] text-stone-400">Bahan tidak ditemukan</div>`;
+    listEl.innerHTML = `<div class="px-3 py-2 text-[11px] text-zinc-400">Bahan tidak ditemukan</div>`;
   } else {
     listEl.innerHTML = matches.map(ing => `
       <button type="button" onclick="selectIngAc('${prefix}', '${escHtml(ing.id)}')"
         class="w-full text-left px-3 py-2 hover:bg-amber-50 flex items-center justify-between text-xs">
-        <span class="font-bold text-stone-900">${escHtml(ing.name)}</span>
-        <span class="text-[10px] text-stone-500">${escHtml(ing.subCategory)} • ${escHtml(ing.unit)}</span>
+        <span class="font-bold text-zinc-900">${escHtml(ing.name)}</span>
+        <span class="text-[10px] text-zinc-500">${escHtml(ing.subCategory)} • ${escHtml(ing.unit)}</span>
       </button>
     `).join('');
   }
@@ -469,37 +532,6 @@ function extractMonthKeyFromRow(r) {
   return '';
 }
 
-function getDailyRecord(dateStr, ingId) {
-  const draftKey = `${dateStr}__${ingId}`;
-  const idClean = String(ingId).trim();
-  const ingMaster = STATE.ingredients.find(x => String(x.id).trim() === idClean);
-  const nameClean = ingMaster ? String(ingMaster.name || '').trim().toLowerCase() : '';
-
-  const saved = STATE.invDaily.find(r => {
-    if (String(r.date).slice(0, 10) !== String(dateStr).slice(0, 10)) return false;
-    const rId = String(r.ingId || r.id || '').trim();
-    if (rId && rId === idClean) return true;
-    const rName = String(r.ingName || r.name || '').trim().toLowerCase();
-    return Boolean(nameClean && rName && rName === nameClean);
-  });
-  const draft = STATE.draftDaily[draftKey];
-
-  const inQty = draft && draft.inQty !== undefined ? Number(draft.inQty) || 0 : (saved ? Number(saved.inQty ?? saved.in) || 0 : 0);
-  const outQty = draft && draft.outQty !== undefined ? Number(draft.outQty) || 0 : (saved ? Number(saved.outQty ?? saved.out) || 0 : 0);
-  const wasteQty = draft && draft.wasteQty !== undefined ? Number(draft.wasteQty) || 0 : (saved ? Number(saved.wasteQty ?? saved.waste) || 0 : 0);
-  const clQty = inQty - outQty - wasteQty;
-
-  return {
-    inQty,
-    outQty,
-    wasteQty,
-    clQty,
-    picName: saved ? (saved.picName || saved.pic || '') : '',
-    updatedAt: saved ? (saved.updatedAt || '') : '',
-    isDirty: Boolean(draft)
-  };
-}
-
 function getMonthlySummaryMap(mKey) {
   const targetMonth = String(mKey || '').trim().slice(0, 7);
   const map = {};
@@ -527,7 +559,6 @@ function getMonthlySummaryMap(mKey) {
     if (nmKey) nameLookup[nmKey] = ing.id;
   });
 
-  // Gabungkan data tersimpan + perubahan draft aktif di tab Daily Inv
   const mergedDaily = {};
   STATE.invDaily.forEach(r => {
     const rMonth = extractMonthKeyFromRow(r);
@@ -729,17 +760,17 @@ function updateSyncIndicator(loading, okState = null) {
   if (!btn) return;
   if (loading) {
     btn.textContent = '↻ Syncing...';
-    btn.className = 'text-[11px] px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold';
+    btn.className = 'text-[11px] px-2.5 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold';
     btn.disabled = true;
     return;
   }
   btn.disabled = false;
   if (okState === false) {
     btn.textContent = '● Gagal Sync';
-    btn.className = 'text-[11px] px-2.5 py-1 rounded-full bg-rose-600/25 text-rose-300 border border-rose-500/40 font-semibold active:scale-95';
+    btn.className = 'text-[11px] px-2.5 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold active:scale-95';
   } else {
     btn.textContent = '● Synced';
-    btn.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 font-semibold active:scale-95';
+    btn.className = 'text-[11px] px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold active:scale-95';
   }
 }
 
@@ -768,14 +799,14 @@ async function loadAllData(silent = false) {
       localStorage.setItem('bvg_last_sync_meta', JSON.stringify({ time: nowStr, ok: true, msg: STATE.lastSyncMsg }));
       saveCacheToLocal();
       updateSyncIndicator(false, true);
-      if (!silent) showToast(`✅ Sync berhasil (${STATE.ingredients.length} bahan)`);
+      if (!silent) showToast(`Sync berhasil (${STATE.ingredients.length} bahan)`);
     } else {
       STATE.lastSyncTime = nowStr;
       STATE.lastSyncOk = false;
       STATE.lastSyncMsg = 'Gagal: ' + (data.message || 'Error server');
       localStorage.setItem('bvg_last_sync_meta', JSON.stringify({ time: nowStr, ok: false, msg: STATE.lastSyncMsg }));
       updateSyncIndicator(false, false);
-      if (!silent) showToast('❌ ' + STATE.lastSyncMsg);
+      if (!silent) showToast(STATE.lastSyncMsg);
     }
   } catch (err) {
     STATE.lastSyncTime = nowStr;
@@ -783,7 +814,7 @@ async function loadAllData(silent = false) {
     STATE.lastSyncMsg = 'Gagal terhubung ke Google Sheets';
     localStorage.setItem('bvg_last_sync_meta', JSON.stringify({ time: nowStr, ok: false, msg: STATE.lastSyncMsg }));
     updateSyncIndicator(false, false);
-    if (!silent) showToast('❌ Gagal terhubung ke Google Sheets');
+    if (!silent) showToast('Gagal terhubung ke Google Sheets');
   } finally {
     STATE.isLoading = false;
     renderCurrentTab();
@@ -806,15 +837,15 @@ async function postToBackend(payload, successMsg = 'Tersimpan!', silent = false)
     });
     const data = await res.json();
     if (data.status !== 'ok') {
-      showToast('❌ ' + (data.message || 'Gagal menyimpan data'), 3500);
+      showToast(data.message || 'Gagal menyimpan data', 3500);
       updateSyncIndicator(false, false);
       return false;
     }
     await loadAllData(true);
-    if (!silent && successMsg) showToast('✅ ' + successMsg);
+    if (!silent && successMsg) showToast(successMsg);
     return true;
   } catch (err) {
-    showToast('❌ Koneksi gagal: ' + err.message, 3200);
+    showToast('Koneksi gagal: ' + err.message, 3200);
     updateSyncIndicator(false, false);
     return false;
   }
@@ -861,7 +892,7 @@ function renderPicLogsListHtml() {
   if (picGroups.length === 0) {
     return `
       <div class="py-3 px-3.5 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center">
-        <p class="text-[11px] text-stone-400">Belum ada input harian PIC pada <b>${escHtml(targetDate)}</b></p>
+        <p class="text-[11px] text-zinc-400">Belum ada input harian PIC pada <b>${escHtml(targetDate)}</b></p>
       </div>
     `;
   }
@@ -875,30 +906,30 @@ function renderPicLogsListHtml() {
             <button type="button" onclick="togglePicLogCard(${idx})"
               class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-left active:bg-stone-100 transition">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-7 h-7 rounded-full bg-stone-900 text-amber-300 text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                <span class="w-7 h-7 rounded-full bg-zinc-900 text-amber-300 text-[11px] font-bold flex items-center justify-center shrink-0">
                   ${escHtml(initial)}
                 </span>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
-                    <b class="text-xs text-stone-900 truncate">${escHtml(grp.picName)}</b>
+                    <b class="text-xs text-zinc-900 truncate">${escHtml(grp.picName)}</b>
                     <span class="px-1.5 py-0.5 rounded-md bg-amber-100/90 text-amber-900 text-[9px] font-bold shrink-0">
                       ${grp.items.length} item
                     </span>
                   </div>
-                  <p class="text-[10px] text-stone-400 mt-0.5">${escHtml(formatShortLogTime(grp.latestTimeRaw))}</p>
+                  <p class="text-[10px] text-zinc-400 mt-0.5">${escHtml(formatShortLogTime(grp.latestTimeRaw))}</p>
                 </div>
               </div>
-              <span id="picLogArrow_${idx}" class="text-[10px] text-stone-400 transition-transform duration-150 px-1">▼</span>
+              <span id="picLogArrow_${idx}" class="text-[10px] text-zinc-400 transition-transform duration-150 px-1">▼</span>
             </button>
 
             <div id="picLogDetail_${idx}" class="hidden px-3 pb-2.5 pt-2 border-t border-stone-200/70 bg-white space-y-1.5 max-h-48 overflow-y-auto">
               ${grp.items.map(item => `
                 <div class="flex items-center justify-between gap-2 text-[10px] py-1 border-b border-stone-100 last:border-b-0">
                   <div class="min-w-0">
-                    <span class="font-bold text-stone-800 block truncate">${escHtml(item.ingName)}</span>
-                    <span class="text-[9px] text-stone-400">${escHtml(formatShortLogTime(item.updatedAt))}</span>
+                    <span class="font-bold text-zinc-800 block truncate">${escHtml(item.ingName)}</span>
+                    <span class="text-[9px] text-zinc-400">${escHtml(formatShortLogTime(item.updatedAt))}</span>
                   </div>
-                  <span class="text-[9px] font-semibold text-stone-600 shrink-0 bg-stone-100 px-2 py-0.5 rounded-md">
+                  <span class="text-[9px] font-semibold text-zinc-600 shrink-0 bg-stone-100 px-2 py-0.5 rounded-md">
                     IN ${formatNum(item.inQty)} • OUT ${formatNum(item.outQty)} • Wst ${formatNum(item.wasteQty)}
                   </span>
                 </div>
@@ -938,67 +969,62 @@ function renderHomeTab(main) {
   const soProgressPct = Math.min(100, Math.max(0, (totalValueSo / maxLimit) * 100));
 
   const syncDotClass = STATE.lastSyncOk === true
-    ? 'bg-emerald-400'
-    : (STATE.lastSyncOk === false ? 'bg-rose-400' : 'bg-stone-400');
+    ? 'bg-emerald-500'
+    : (STATE.lastSyncOk === false ? 'bg-rose-500' : 'bg-zinc-400');
 
   main.innerHTML = `
-    <section class="bg-stone-900 text-white p-4 rounded-3xl shadow-md mb-3.5 space-y-3.5">
-      <!-- Header & Micro-KPI Sync Strip -->
+    <section class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200/90 mb-3.5 space-y-3.5">
       <div class="flex items-start justify-between gap-2">
         <div>
-          <span class="text-[10px] uppercase tracking-widest text-amber-400 font-bold">Qose Coffee • Bar Control</span>
-          <h2 class="text-base font-extrabold mt-0.5">Periode ${curMonth}</h2>
+          <span class="text-[10px] uppercase tracking-wider text-amber-700 font-bold">Qose Coffee • Bar Control</span>
+          <h2 class="text-base font-bold text-zinc-900 mt-0.5">Periode ${curMonth}</h2>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <span class="px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-semibold text-stone-200">
+          <span class="px-2.5 py-1 rounded-full bg-stone-100 text-[10px] font-semibold text-zinc-700">
             ${STATE.teamBar.length} PIC • ${STATE.ingredients.length} Bahan
           </span>
           <button onclick="syncAllData(true)" title="Sync Ulang"
-            class="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs flex items-center justify-center active:scale-95">
-            🔄
+            class="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-zinc-700 text-xs flex items-center justify-center active:scale-95">
+            ↻
           </button>
         </div>
       </div>
 
-      <!-- Strip Status Sinkronisasi Ringkas -->
-      <div class="flex items-center justify-between text-[10px] text-stone-400 px-1 -mt-1">
+      <div class="flex items-center justify-between text-[10px] text-zinc-500 px-0.5 -mt-1">
         <div class="flex items-center gap-1.5 min-w-0">
           <span class="w-1.5 h-1.5 rounded-full ${syncDotClass} shrink-0"></span>
           <span class="truncate">${escHtml(STATE.lastSyncMsg)}</span>
         </div>
-        <span class="shrink-0 ml-2 text-stone-500">${escHtml(STATE.lastSyncTime)}</span>
+        <span class="shrink-0 ml-2 text-zinc-400">${escHtml(STATE.lastSyncTime)}</span>
       </div>
 
-      <!-- Kartu Utama: Total Value Stok Fisik (SO) -->
-      <div class="p-3.5 rounded-2xl bg-white/[0.07] border border-white/10 space-y-2">
-        <div class="flex items-center justify-between text-[11px] text-stone-300">
+      <div class="p-3.5 rounded-2xl bg-stone-50/90 border border-stone-200/80 space-y-2">
+        <div class="flex items-center justify-between text-[11px] text-zinc-600">
           <span class="font-medium">Total Value Stok Fisik (SO)</span>
-          <span class="text-[10px] text-stone-400">Batas Rp 20 jt</span>
+          <span class="text-[10px] text-zinc-400">Batas Rp 20 jt</span>
         </div>
         <div class="flex items-baseline justify-between gap-2">
-          <div class="text-xl font-black tracking-tight ${isOverLimit ? 'text-rose-400' : 'text-emerald-400'}">
+          <div class="text-xl font-bold tracking-tight ${isOverLimit ? 'text-rose-600' : 'text-emerald-700'}">
             ${formatRp(totalValueSo)}
           </div>
-          <span class="text-[10px] font-semibold ${isOverLimit ? 'text-rose-300' : 'text-stone-300'}">
-            ${isOverLimit ? '⚠️ Over limit' : '✓ Aman'}
+          <span class="text-[10px] font-semibold ${isOverLimit ? 'text-rose-600' : 'text-emerald-700'}">
+            ${isOverLimit ? 'Over limit' : 'Aman'}
           </span>
         </div>
-        <!-- Bilah Indikator Batas Rp 20 Juta -->
-        <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-          <div class="h-full rounded-full transition-all duration-300 ${isOverLimit ? 'bg-rose-400' : 'bg-emerald-400'}"
+        <div class="w-full h-1.5 rounded-full bg-stone-200 overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-300 ${isOverLimit ? 'bg-rose-500' : 'bg-emerald-500'}"
             style="width: ${soProgressPct.toFixed(1)}%"></div>
         </div>
       </div>
 
-      <!-- Grid Metrik Pemakaian & Waste -->
       <div class="grid grid-cols-2 gap-2.5">
-        <div class="p-3 rounded-2xl bg-white/[0.05] border border-white/10">
-          <span class="text-[10px] text-stone-400 block mb-0.5">Pemakaian Bar (OUT)</span>
-          <b class="text-sm font-extrabold text-amber-300">${formatRp(totalPemakaianBar)}</b>
+        <div class="p-3 rounded-2xl bg-amber-50/60 border border-amber-200/70">
+          <span class="text-[10px] text-amber-800 block mb-0.5 font-medium">Pemakaian Bar (OUT)</span>
+          <b class="text-sm font-bold text-amber-950">${formatRp(totalPemakaianBar)}</b>
         </div>
-        <div class="p-3 rounded-2xl bg-rose-500/10 border border-rose-400/20">
-          <span class="text-[10px] text-rose-200/80 block mb-0.5">Total Waste Bar</span>
-          <b class="text-sm font-extrabold text-rose-300">${formatRp(totalWasteRp)}</b>
+        <div class="p-3 rounded-2xl bg-rose-50/60 border border-rose-200/70">
+          <span class="text-[10px] text-rose-700 block mb-0.5 font-medium">Total Waste Bar</span>
+          <b class="text-sm font-bold text-rose-800">${formatRp(totalWasteRp)}</b>
         </div>
       </div>
     </section>
@@ -1007,13 +1033,13 @@ function renderHomeTab(main) {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3.5">
       <div class="flex items-center justify-between mb-2.5">
         <div class="flex items-center gap-1.5">
-          <h3 class="text-xs font-extrabold text-stone-900">🚨 Alert Par Stock</h3>
-          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${lowStockList.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-stone-100 text-stone-600'}">
+          <h3 class="text-xs font-bold text-zinc-900">Alert Par Stock</h3>
+          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${lowStockList.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-stone-100 text-zinc-600'}">
             ${lowStockList.length}
           </span>
         </div>
         <button onclick="downloadParStockPdf()" class="text-[10px] font-bold text-amber-700 hover:underline">
-          📄 PDF Par Stock
+          PDF Par Stock
         </button>
       </div>
       ${lowStockList.length === 0 ? `
@@ -1026,7 +1052,7 @@ function renderHomeTab(main) {
           ${lowStockList.map(item => `
             <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/80 text-xs">
               <div class="min-w-0">
-                <p class="font-bold text-stone-900 truncate">${escHtml(item.ing.name)}</p>
+                <p class="font-bold text-zinc-900 truncate">${escHtml(item.ing.name)}</p>
                 <p class="text-[10px] text-rose-700 mt-0.5">
                   Sisa: <b>${formatNum(item.cur)}</b> / Min: ${formatNum(item.min)} ${escHtml(item.ing.unit)}
                 </p>
@@ -1044,10 +1070,10 @@ function renderHomeTab(main) {
     <!-- Jejak Input Terakhir PIC -->
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90">
       <div class="flex items-center justify-between gap-2 mb-2.5">
-        <h3 class="text-xs font-extrabold text-stone-900">🕵️ Jejak Input PIC</h3>
+        <h3 class="text-xs font-bold text-zinc-900">Jejak Input PIC</h3>
         <input type="date" value="${escHtml(STATE.homeLogDate)}"
           onchange="STATE.homeLogDate=this.value || getLocalTodayStr(); const box=document.getElementById('picLogsListContainer'); if(box) box.innerHTML=renderPicLogsListHtml();"
-          class="px-2.5 py-1 rounded-xl border border-stone-200 bg-stone-50 text-[11px] font-bold text-stone-700 focus:border-amber-600 focus:outline-none" />
+          class="px-2.5 py-1 rounded-xl border border-stone-200 bg-stone-50 text-[11px] font-bold text-zinc-700 focus:border-amber-600 focus:outline-none" />
       </div>
       <div id="picLogsListContainer">
         ${renderPicLogsListHtml()}
@@ -1056,7 +1082,7 @@ function renderHomeTab(main) {
   `;
 }
 
-// ==================== GABUNGAN REKAP BULANAN, SO & PAR STOCK TAB ====================
+// ==================== PAR STOCK & MASTER TABS ====================
 function renderParStockListHtml() {
   const sorted = getSortedIngredients();
   const q = String(STATE.parSearch || '').trim().toLowerCase();
@@ -1065,7 +1091,7 @@ function renderParStockListHtml() {
   const mMap = getMonthlySummaryMap(curMonth);
 
   if (filtered.length === 0) {
-    return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-stone-400">Tidak ada bahan baku yang cocok dengan pencarian.</div>`;
+    return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-zinc-400">Tidak ada bahan baku yang cocok dengan pencarian.</div>`;
   }
 
   return filtered.map(ing => {
@@ -1075,14 +1101,14 @@ function renderParStockListHtml() {
     return `
       <div class="bg-white p-3 rounded-2xl shadow-sm border ${isLow ? 'border-rose-300 bg-rose-50/30' : 'border-stone-200'} flex items-center justify-between gap-2">
         <div>
-          <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600 font-bold">${escHtml(ing.subCategory)}</span>
-          <h3 class="text-xs font-bold text-stone-900 mt-1">${escHtml(ing.name)}</h3>
-          <p class="text-[11px] ${isLow ? 'text-rose-700 font-bold' : 'text-stone-500'}">
+          <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-zinc-600 font-bold">${escHtml(ing.subCategory)}</span>
+          <h3 class="text-xs font-bold text-zinc-900 mt-1">${escHtml(ing.name)}</h3>
+          <p class="text-[11px] ${isLow ? 'text-rose-700 font-bold' : 'text-zinc-500'}">
             Sisa Bulan Ini: ${formatNum(curCl)} ${escHtml(ing.unit)}
           </p>
         </div>
         <div class="w-24 shrink-0">
-          <label class="block text-[9px] font-bold text-stone-500 text-right mb-0.5">Min (${escHtml(ing.unit)})</label>
+          <label class="block text-[9px] font-bold text-zinc-500 text-right mb-0.5">Min (${escHtml(ing.unit)})</label>
           <input type="number" step="any" value="${val}"
             oninput="STATE.draftPar['${escHtml(ing.id)}']=Number(this.value)||0;"
             class="w-full px-2 py-1.5 rounded-xl border border-amber-400 text-xs font-extrabold text-right bg-white" />
@@ -1092,47 +1118,16 @@ function renderParStockListHtml() {
   }).join('');
 }
 
-function renderParStockAndMonthlyTab(main) {
-  const isMonthly = STATE.parSubTab !== 'par';
-
-  if (isMonthly && typeof renderMonthlyTab === 'function') {
-    renderMonthlyTab(main);
-    const switcher = document.createElement('div');
-    switcher.className = 'grid grid-cols-2 gap-1.5 p-1 bg-stone-200 rounded-xl mb-3';
-    switcher.innerHTML = `
-      <button onclick="STATE.parSubTab='monthly'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold bg-white text-stone-900 shadow-sm">
-        📊 Rekap Bulanan &amp; SO
-      </button>
-      <button onclick="STATE.parSubTab='par'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold text-stone-600">
-        ⚠️ Batas Par Stock
-      </button>
-    `;
-    main.insertBefore(switcher, main.firstChild);
-    return;
-  }
-
+function renderParStockTab(main) {
   main.innerHTML = `
-    <div class="grid grid-cols-2 gap-1.5 p-1 bg-stone-200 rounded-xl mb-3">
-      <button onclick="STATE.parSubTab='monthly'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold text-stone-600">
-        📊 Rekap Bulanan &amp; SO
-      </button>
-      <button onclick="STATE.parSubTab='par'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold bg-white text-stone-900 shadow-sm">
-        ⚠️ Batas Par Stock
-      </button>
-    </div>
-
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-sm font-extrabold text-stone-900">⚠️ Pengaturan Batas Par Stock</h2>
-          <p class="text-[11px] text-stone-500">Alert muncul otomatis jika sisa CL &le; Min Stock</p>
+          <h2 class="text-sm font-bold text-zinc-900">Pengaturan Batas Par Stock</h2>
+          <p class="text-[11px] text-zinc-500">Alert muncul otomatis jika sisa CL ≤ Min Stock</p>
         </div>
-        <button onclick="downloadParStockPdf()" class="px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[11px] font-bold">
-          📄 PDF
+        <button onclick="downloadParStockPdf()" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">
+          PDF
         </button>
       </div>
       <input id="parSearchInput" type="text" value="${escHtml(STATE.parSearch)}"
@@ -1145,10 +1140,18 @@ function renderParStockAndMonthlyTab(main) {
       ${renderParStockListHtml()}
     </section>
 
-    <button onclick="submitParStockUpdates()" class="w-full py-3 rounded-2xl bg-amber-600 text-white font-extrabold text-xs shadow-md">
-      💾 Simpan Batas Par Stock
+    <button onclick="submitParStockUpdates()" class="w-full py-3 rounded-2xl bg-amber-600 text-white font-bold text-xs shadow-sm">
+      Simpan Batas Par Stock
     </button>
   `;
+}
+
+function renderParStockAndMonthlyTab(main) {
+  if (STATE.activeTab === 'monthly' && typeof renderMonthlyTab === 'function') {
+    renderMonthlyTab(main);
+    return;
+  }
+  renderParStockTab(main);
 }
 
 async function submitParStockUpdates() {
@@ -1163,22 +1166,11 @@ async function submitParStockUpdates() {
 
 // ==================== MASTER & RECIPES TAB ====================
 function renderMasterTab(main) {
-  const isIng = STATE.masterSubTab !== 'recipes';
-
-  main.innerHTML = `
-    <div class="grid grid-cols-2 gap-1.5 p-1 bg-stone-200 rounded-xl mb-3">
-      <button onclick="STATE.masterSubTab='ingredients'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold ${isIng ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">
-        🧪 Master (${STATE.ingredients.length})
-      </button>
-      <button onclick="STATE.masterSubTab='recipes'; renderCurrentTab();"
-        class="py-2 rounded-lg text-xs font-bold ${!isIng ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'}">
-        ☕ Resep (${STATE.recipes.length})
-      </button>
-    </div>
-
-    ${isIng ? renderMasterIngredientsHtml() : renderMasterRecipesHtml()}
-  `;
+  if (STATE.activeTab === 'recipes' || STATE.masterSubTab === 'recipes') {
+    main.innerHTML = renderMasterRecipesHtml();
+    return;
+  }
+  main.innerHTML = renderMasterIngredientsHtml();
 }
 
 function renderMasterIngredientsListHtml() {
@@ -1191,7 +1183,7 @@ function renderMasterIngredientsListHtml() {
   });
 
   if (filtered.length === 0) {
-    return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-stone-400">Tidak ada bahan baku yang cocok dengan pencarian.</div>`;
+    return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-zinc-400">Tidak ada bahan baku yang cocok dengan pencarian.</div>`;
   }
 
   return filtered.map(ing => {
@@ -1199,12 +1191,12 @@ function renderMasterIngredientsListHtml() {
     return `
       <div class="bg-white p-3 rounded-2xl shadow-sm border border-stone-200 flex items-center justify-between gap-2">
         <div>
-          <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600 font-bold">${escHtml(ing.subCategory)}</span>
-          <h3 class="text-xs font-bold text-stone-900 mt-1">${escHtml(ing.name)}</h3>
-          <p class="text-[11px] text-stone-500">
+          <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-zinc-600 font-bold">${escHtml(ing.subCategory)}</span>
+          <h3 class="text-xs font-bold text-zinc-900 mt-1">${escHtml(ing.name)}</h3>
+          <p class="text-[11px] text-zinc-500">
             ${formatRp(ing.price)} / ${formatNum(ing.packSize)} ${escHtml(ing.unit)}
-            • <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
-            • Min: ${formatNum(ing.minStock)}
+- <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
+- Min: ${formatNum(ing.minStock)}
           </p>
         </div>
         <div class="flex gap-1 shrink-0">
@@ -1221,8 +1213,8 @@ function renderMasterIngredientsHtml() {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-bold text-stone-900">Master Bahan Baku Bar</h2>
-          <p class="text-[11px] text-stone-500">Harga satuan terkecil &amp; batas Par Stock</p>
+          <h2 class="text-sm font-bold text-zinc-900">Master Bahan Baku Bar</h2>
+          <p class="text-[11px] text-zinc-500">Harga satuan terkecil & batas Par Stock</p>
         </div>
         <button onclick="openIngredientModal()" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold shrink-0">
           + Bahan
@@ -1235,7 +1227,7 @@ function renderMasterIngredientsHtml() {
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         ${['ALL', ...SUB_CATEGORIES].map(cat => `
           <button onclick="STATE.ingCatFilter='${cat}'; renderCurrentTab();"
-            class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.ingCatFilter === cat ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'}">
+            class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.ingCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'}">
             ${cat === 'ALL' ? 'Semua' : cat}
           </button>
         `).join('')}
@@ -1253,18 +1245,18 @@ function openIngredientModal(editId = '') {
   openModal(ing ? 'Edit Bahan Baku' : '+ Tambah Bahan Baku', `
     <div class="space-y-2.5">
       <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">Nama Bahan</label>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">Nama Bahan</label>
         <input id="ingFormName" type="text" value="${escHtml(ing ? ing.name : '')}" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Sub Kategori</label>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Sub Kategori</label>
           <select id="ingFormCat" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs bg-white">
             ${SUB_CATEGORIES.map(c => `<option value="${c}" ${ing && ing.subCategory === c ? 'selected' : ''}>${c}</option>`).join('')}
           </select>
         </div>
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Satuan Terkecil</label>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Satuan Terkecil</label>
           <select id="ingFormUnit" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs bg-white">
             ${['gram', 'ml', 'pcs', 'shot', 'scoop'].map(u => `<option value="${u}" ${ing && ing.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
           </select>
@@ -1272,20 +1264,20 @@ function openIngredientModal(editId = '') {
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Harga Beli (Rp)</label>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Harga Beli (Rp)</label>
           <input id="ingFormPrice" type="number" value="${ing ? ing.price : ''}" placeholder="20000" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Isi Kemasan</label>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Isi Kemasan</label>
           <input id="ingFormPack" type="number" value="${ing ? ing.packSize : ''}" placeholder="1000" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         </div>
       </div>
       <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">Batas Minimum / Par Stock</label>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">Batas Minimum / Par Stock</label>
         <input id="ingFormMin" type="number" value="${ing ? ing.minStock : 0}" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <button onclick="submitIngredientForm('${escHtml(editId)}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
-        💾 Simpan Bahan Baku
+        Simpan Bahan Baku
       </button>
     </div>
   `);
@@ -1324,7 +1316,7 @@ function renderMasterRecipesListHtml() {
   const filtered = recipes.filter(r => !q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
 
   if (filtered.length === 0) {
-    return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-stone-400">Tidak ada resep menu yang cocok dengan pencarian.</div>`;
+    return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-zinc-400">Tidak ada resep menu yang cocok dengan pencarian.</div>`;
   }
 
   return filtered.map(r => {
@@ -1334,7 +1326,7 @@ function renderMasterRecipesListHtml() {
         <div class="flex items-start justify-between gap-2">
           <div>
             <span class="text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">${escHtml(r.category)}</span>
-            <h3 class="text-sm font-bold text-stone-900 mt-1">${escHtml(r.name)}</h3>
+            <h3 class="text-sm font-bold text-zinc-900 mt-1">${escHtml(r.name)}</h3>
           </div>
           <div class="flex gap-1">
             <button onclick="openRecipeModal('${escHtml(r.id)}')" class="w-7 h-7 rounded-lg bg-stone-100 text-xs">✏️</button>
@@ -1342,13 +1334,13 @@ function renderMasterRecipesListHtml() {
           </div>
         </div>
         <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-stone-100 text-[11px]">
-          <div><span class="text-stone-400 block text-[10px]">Harga Jual</span><b>${formatRp(r.sellingPrice)}</b></div>
-          <div><span class="text-stone-400 block text-[10px]">HPP (${cogsPct}%)</span><b class="text-amber-800">${formatRp(r.hpp)}</b></div>
-          <div><span class="text-stone-400 block text-[10px]">Margin</span><b class="text-emerald-700">${r.margin.toFixed(1)}%</b></div>
+          <div><span class="text-zinc-400 block text-[10px]">Harga Jual</span><b>${formatRp(r.sellingPrice)}</b></div>
+          <div><span class="text-zinc-400 block text-[10px]">HPP (${cogsPct}%)</span><b class="text-amber-800">${formatRp(r.hpp)}</b></div>
+          <div><span class="text-zinc-400 block text-[10px]">Margin</span><b class="text-emerald-700">${r.margin.toFixed(1)}%</b></div>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2.5">
-          <button onclick="downloadSingleRecipeHppPdf('${escHtml(r.id)}')" class="py-1.5 rounded-xl bg-stone-900 text-white text-[11px] font-bold">📄 PDF HPP</button>
-          <button onclick="downloadSingleRecipeSopPdf('${escHtml(r.id)}')" class="py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold">📋 PDF SOP</button>
+          <button onclick="downloadSingleRecipeHppPdf('${escHtml(r.id)}')" class="py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">PDF HPP</button>
+          <button onclick="downloadSingleRecipeSopPdf('${escHtml(r.id)}')" class="py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold">PDF SOP</button>
         </div>
       </div>
     `;
@@ -1360,8 +1352,8 @@ function renderMasterRecipesHtml() {
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-bold text-stone-900">Resep, HPP &amp; SOP Bar</h2>
-          <p class="text-[11px] text-stone-500">Kalkulasi otomatis COGS &amp; ekspor PDF</p>
+          <h2 class="text-sm font-bold text-zinc-900">Resep, HPP & SOP Bar</h2>
+          <p class="text-[11px] text-zinc-500">Kalkulasi otomatis COGS & ekspor PDF</p>
         </div>
         <button onclick="openRecipeModal()" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold shrink-0">
           + Resep
@@ -1396,12 +1388,12 @@ function openRecipeModal(editId = '') {
   openModal(existing ? 'Edit Resep Menu' : '+ Tambah Resep Menu', `
     <div class="space-y-2.5">
       <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">Nama Menu</label>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">Nama Menu</label>
         <input id="rcpName" type="text" value="${escHtml(existing ? existing.name : '')}" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Kategori</label>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Kategori</label>
           <select id="rcpCat" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs bg-white">
             ${['Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal'].map(c =>
               `<option value="${c}" ${existing && existing.category === c ? 'selected' : ''}>${c}</option>`
@@ -1409,23 +1401,23 @@ function openRecipeModal(editId = '') {
           </select>
         </div>
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Harga Jual (Rp)</label>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Harga Jual (Rp)</label>
           <input id="rcpSell" type="number" value="${existing ? existing.sellingPrice : ''}" oninput="recalcRecipeModalSummary()"
             class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs font-bold" />
         </div>
       </div>
       <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">+ Tambah Komposisi Bahan</label>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">+ Tambah Komposisi Bahan</label>
         ${renderIngAutocompleteHtml('rcpAc', '', 'Ketik nama bahan untuk dimasukkan...')}
       </div>
       <div id="rcpDraftRows" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
       <div id="rcpModalSummary" class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs space-y-1"></div>
       <div>
-        <label class="block text-xs font-bold text-stone-700 mb-1">Catatan / Langkah SOP Penyajian</label>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">Catatan / Langkah SOP Penyajian</label>
         <textarea id="rcpNotes" rows="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs">${escHtml(existing ? existing.notes : '')}</textarea>
       </div>
       <button onclick="submitRecipeForm('${escHtml(editId)}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
-        💾 Simpan Resep &amp; HPP
+        Simpan Resep & HPP
       </button>
     </div>
   `);
@@ -1437,11 +1429,11 @@ function renderRecipeDraftRows() {
   if (!box) return;
   box.innerHTML = window._recipeDraftItems.map((it, idx) => `
     <div class="flex items-center gap-1.5 p-2 rounded-xl bg-stone-50 border border-stone-200 text-xs">
-      <span class="flex-1 font-bold text-stone-800 truncate">${escHtml(it.name)}</span>
+      <span class="flex-1 font-bold text-zinc-800 truncate">${escHtml(it.name)}</span>
       <input type="number" step="any" value="${it.qty || ''}" placeholder="0"
         oninput="window._recipeDraftItems[${idx}].qty=Number(this.value)||0; recalcRecipeModalSummary();"
         class="w-16 px-2 py-1 rounded-lg border border-amber-400 text-right font-bold text-xs" />
-      <span class="text-[10px] text-stone-500 w-9">${escHtml(it.unit)}</span>
+      <span class="text-[10px] text-zinc-500 w-9">${escHtml(it.unit)}</span>
       <button type="button" onclick="window._recipeDraftItems.splice(${idx},1); renderRecipeDraftRows();" class="text-rose-600 font-bold px-1">✕</button>
     </div>
   `).join('');
@@ -1456,8 +1448,8 @@ function recalcRecipeModalSummary() {
   const profit = sellPrice - totalHpp;
   const marginPct = sellPrice > 0 ? ((profit / sellPrice) * 100).toFixed(1) : '0.0';
   sumBox.innerHTML = `
-    <div class="flex justify-between"><span class="text-stone-600">Total HPP:</span><b class="text-stone-900">${formatRp(totalHpp)}</b></div>
-    <div class="flex justify-between"><span class="text-stone-600">Gross Profit:</span><b class="${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${formatRp(profit)} (${marginPct}%)</b></div>
+    <div class="flex justify-between"><span class="text-zinc-600">Total HPP:</span><b class="text-zinc-900">${formatRp(totalHpp)}</b></div>
+    <div class="flex justify-between"><span class="text-zinc-600">Gross Profit:</span><b class="${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${formatRp(profit)} (${marginPct}%)</b></div>
   `;
 }
 
@@ -1486,15 +1478,26 @@ async function deleteRecipeAction(recipeId) {
 // ==================== ROUTER & INIT ====================
 function switchTab(tab) {
   STATE.activeTab = tab;
+  if (tab === 'po') STATE.poSubTab = 'po';
+  else if (tab === 'vendor') STATE.poSubTab = 'vendor';
+  else if (tab === 'master') STATE.masterSubTab = 'ingredients';
+  else if (tab === 'recipes') STATE.masterSubTab = 'recipes';
+  else if (tab === 'menu_eng') STATE.masterSubTab = 'menu_eng';
+  else if (tab === 'parstock') STATE.parSubTab = 'par';
+  else if (tab === 'monthly') STATE.parSubTab = 'monthly';
+
+  closeMobileSidebar();
   renderCurrentTab();
 }
 
 function renderCurrentTab() {
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    const active = btn.getAttribute('data-tab') === STATE.activeTab;
-    btn.className = active
-      ? 'nav-btn flex flex-col items-center py-1 rounded-lg text-amber-700 font-bold'
-      : 'nav-btn flex flex-col items-center py-1 rounded-lg text-stone-500';
+  const activeNavKey = STATE.activeTab === 'master' && STATE.masterSubTab === 'menu_eng'
+    ? 'menu_eng'
+    : (STATE.activeTab === 'master' && STATE.masterSubTab === 'recipes' ? 'recipes' : STATE.activeTab);
+
+  document.querySelectorAll('.sidebar-item[data-tab]').forEach(btn => {
+    const isMatch = btn.getAttribute('data-tab') === activeNavKey;
+    btn.classList.toggle('is-active', isMatch);
   });
 
   const main = document.getElementById('mainContent');
@@ -1502,12 +1505,23 @@ function renderCurrentTab() {
 
   if (STATE.activeTab === 'home') renderHomeTab(main);
   else if (STATE.activeTab === 'daily' && typeof renderDailyTab === 'function') renderDailyTab(main);
-  else if (STATE.activeTab === 'parstock' || STATE.activeTab === 'monthly') renderParStockAndMonthlyTab(main);
-  else if (STATE.activeTab === 'po' && typeof renderPoVendorTab === 'function') renderPoVendorTab(main);
+  else if (STATE.activeTab === 'monthly' && typeof renderMonthlyTab === 'function') renderMonthlyTab(main);
+  else if (STATE.activeTab === 'parstock') renderParStockTab(main);
+  else if (STATE.activeTab === 'pastry' && typeof renderPastryTab === 'function') renderPastryTab(main);
+  else if ((STATE.activeTab === 'po' || STATE.activeTab === 'vendor') && typeof renderPoVendorTab === 'function') renderPoVendorTab(main);
+  else if (STATE.activeTab === 'recipes' && typeof renderMasterRecipesHtml === 'function') main.innerHTML = renderMasterRecipesHtml();
+  else if (STATE.activeTab === 'menu_eng' && typeof renderMenuEngPage === 'function') renderMenuEngPage(main);
   else if (STATE.activeTab === 'master') renderMasterTab(main);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  try {
+    const savedExp = localStorage.getItem('bvg_sidebar_expanded');
+    if (savedExp === '0') applySidebarExpandedState(false);
+    else applySidebarExpandedState(true);
+  } catch (e) {
+    applySidebarExpandedState(true);
+  }
   loadCacheFromLocal();
   renderCurrentTab();
   loadAllData(false);
