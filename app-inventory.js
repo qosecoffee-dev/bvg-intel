@@ -8,35 +8,20 @@ STATE.dailySalesSearch = STATE.dailySalesSearch || '';
 STATE.dailySalesCatFilter = STATE.dailySalesCatFilter || 'ALL';
 STATE.draftDailySales = STATE.draftDailySales || {};
 
-if (!Array.isArray(STATE.dailySales)) {
+const _escJs = typeof escAttrJs === 'function'
+  ? escAttrJs
+  : (str) => escHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
+if (!Array.isArray(STATE.dailySales) || STATE.dailySales.length === 0) {
   try {
-    STATE.dailySales = JSON.parse(localStorage.getItem('bvg_daily_sales_cache') || '[]');
+    const cachedSales = JSON.parse(localStorage.getItem('bvg_daily_sales_cache') || '[]');
+    if (Array.isArray(cachedSales) && cachedSales.length > 0) {
+      STATE.dailySales = cachedSales;
+    }
   } catch (e) {
-    STATE.dailySales = [];
+    STATE.dailySales = STATE.dailySales || [];
   }
 }
-
-(function installDailySalesSyncHook() {
-  if (window._bvgDailySalesHooked) return;
-  window._bvgDailySalesHooked = true;
-  const origFetch = window.fetch;
-  window.fetch = async function (...args) {
-    const res = await origFetch.apply(this, args);
-    try {
-      const clone = res.clone();
-      clone.json().then(json => {
-        if (json && Array.isArray(json.dailySales)) {
-          STATE.dailySales = json.dailySales;
-          localStorage.setItem('bvg_daily_sales_cache', JSON.stringify(json.dailySales));
-          if (typeof renderCurrentTab === 'function' && STATE.activeTab === 'daily') {
-            renderCurrentTab();
-          }
-        }
-      }).catch(() => {});
-    } catch (e) {}
-    return res;
-  };
-})();
 
 function getDailySavedSummary(dateStr, ingId) {
   const rows = (STATE.invDaily || []).filter(
@@ -349,13 +334,13 @@ function buildDailyListHtml() {
             <label class="block text-[9px] font-extrabold text-emerald-700 uppercase mb-1">IN (+)</label>
             <input id="dailyInp_inQty_${escHtml(ing.id)}" type="number" step="any" inputmode="decimal"
               value="${hasActivity && rec.inQty !== 0 ? rec.inQty : ''}" placeholder="0"
-              oninput="onDailyCellInput('${escHtml(ing.id)}', 'inQty', this.value)"
+              oninput="onDailyCellInput('${_escJs(ing.id)}', 'inQty', this.value)"
               class="w-full px-2 py-2 rounded-xl border border-emerald-300/90 bg-emerald-50/30 text-xs font-bold text-right text-zinc-900 focus:border-emerald-600 focus:bg-white focus:outline-none" />
             ${useStepper ? `
               <div class="grid grid-cols-2 gap-1 mt-1">
-                <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'inQty', -1)"
+                <button type="button" onclick="stepDailyCellInput('${_escJs(ing.id)}', 'inQty', -1)"
                   class="py-0.5 rounded-lg bg-stone-100 text-zinc-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
-                <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'inQty', 1)"
+                <button type="button" onclick="stepDailyCellInput('${_escJs(ing.id)}', 'inQty', 1)"
                   class="py-0.5 rounded-lg bg-emerald-100/80 text-emerald-800 text-[10px] font-extrabold active:bg-emerald-200">+</button>
               </div>
             ` : ''}
@@ -375,13 +360,13 @@ function buildDailyListHtml() {
             <label class="block text-[9px] font-extrabold text-rose-700 uppercase mb-1">WASTE (-)</label>
             <input id="dailyInp_wasteQty_${escHtml(ing.id)}" type="number" step="any" inputmode="decimal"
               value="${hasActivity && rec.wasteQty !== 0 ? rec.wasteQty : ''}" placeholder="0"
-              oninput="onDailyCellInput('${escHtml(ing.id)}', 'wasteQty', this.value)"
+              oninput="onDailyCellInput('${_escJs(ing.id)}', 'wasteQty', this.value)"
               class="w-full px-2 py-2 rounded-xl border border-rose-300/90 bg-rose-50/40 text-xs font-bold text-right text-rose-900 focus:border-rose-600 focus:bg-white focus:outline-none" />
             ${useStepper ? `
               <div class="grid grid-cols-2 gap-1 mt-1">
-                <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'wasteQty', -1)"
+                <button type="button" onclick="stepDailyCellInput('${_escJs(ing.id)}', 'wasteQty', -1)"
                   class="py-0.5 rounded-lg bg-stone-100 text-zinc-700 text-[10px] font-extrabold active:bg-stone-200">-</button>
-                <button type="button" onclick="stepDailyCellInput('${escHtml(ing.id)}', 'wasteQty', 1)"
+                <button type="button" onclick="stepDailyCellInput('${_escJs(ing.id)}', 'wasteQty', 1)"
                   class="py-0.5 rounded-lg bg-rose-100/80 text-rose-800 text-[10px] font-extrabold active:bg-rose-200">+</button>
               </div>
             ` : ''}
@@ -411,6 +396,11 @@ function updateDailyListOnly() {
 }
 
 // ==================== DAILY MENU SALES (POS AUTO-OUT) ====================
+function getActiveNormalizedRecipes() {
+  if (typeof getNormalizedRecipes === 'function') return getNormalizedRecipes();
+  return Array.isArray(STATE.recipes) ? STATE.recipes : [];
+}
+
 function getSavedMenuSalesForDate(dateStr) {
   const map = {};
   (STATE.dailySales || []).forEach(s => {
@@ -452,7 +442,7 @@ function onDailySalesInput(recipeId, rawVal) {
   }
 
   let totalCup = 0;
-  (STATE.recipes || []).forEach(rcp => {
+  getActiveNormalizedRecipes().forEach(rcp => {
     totalCup += getEffectiveMenuSoldQty(dateStr, rcp.id);
   });
   const totalEl = document.getElementById('dailySalesTotalCupBadge');
@@ -463,7 +453,7 @@ function onDailySalesInput(recipeId, rawVal) {
 
 function buildDailySalesListHtml() {
   const dateStr = STATE.selectedDate;
-  const recipes = Array.isArray(STATE.recipes) ? STATE.recipes : [];
+  const recipes = getActiveNormalizedRecipes();
   const savedMap = getSavedMenuSalesForDate(dateStr);
   const q = String(STATE.dailySalesSearch || '').trim().toLowerCase();
 
@@ -485,7 +475,8 @@ function buildDailySalesListHtml() {
     const qty = getEffectiveMenuSoldQty(dateStr, rcp.id);
     const hasDraft = STATE.draftDailySales[`${dateStr}__${rcp.id}`] !== undefined;
     const savedInfo = savedMap[String(rcp.id)];
-    const ingCount = Array.isArray(rcp.ingredients) ? rcp.ingredients.length : 0;
+    const ingList = Array.isArray(rcp.items) ? rcp.items : (Array.isArray(rcp.ingredients) ? rcp.ingredients : []);
+    const ingCount = ingList.length;
 
     return `
       <div id="dailySalesCard_${escHtml(rcp.id)}" class="bg-white p-3 rounded-2xl shadow-sm border ${
@@ -512,13 +503,13 @@ function buildDailySalesListHtml() {
           <div class="w-28 shrink-0">
             <label class="block text-[9px] font-extrabold text-indigo-700 uppercase text-right mb-1">Qty Terjual</label>
             <div class="flex items-center gap-1">
-              <button type="button" onclick="stepDailySalesInput('${escHtml(rcp.id)}', -1)"
+              <button type="button" onclick="stepDailySalesInput('${_escJs(rcp.id)}', -1)"
                 class="w-7 h-8 rounded-xl bg-stone-100 text-zinc-700 text-xs font-extrabold active:bg-stone-200 shrink-0">-</button>
               <input id="dailySalesInp_${escHtml(rcp.id)}" type="number" min="0" step="1" inputmode="numeric"
                 value="${qty > 0 ? qty : ''}" placeholder="0"
-                oninput="onDailySalesInput('${escHtml(rcp.id)}', this.value)"
+                oninput="onDailySalesInput('${_escJs(rcp.id)}', this.value)"
                 class="w-full px-1.5 py-1.5 rounded-xl border border-indigo-300 bg-indigo-50/30 text-xs font-extrabold text-center text-zinc-900 focus:border-indigo-600 focus:bg-white focus:outline-none" />
-              <button type="button" onclick="stepDailySalesInput('${escHtml(rcp.id)}', 1)"
+              <button type="button" onclick="stepDailySalesInput('${_escJs(rcp.id)}', 1)"
                 class="w-7 h-8 rounded-xl bg-indigo-100 text-indigo-800 text-xs font-extrabold active:bg-indigo-200 shrink-0">+</button>
             </div>
           </div>
@@ -555,12 +546,14 @@ function renderDailyTab(main) {
   const dayLogs = STATE.invDaily.filter(r => String(r.date).slice(0, 10) === STATE.selectedDate && r.picName);
   const uniquePics = [...new Set(dayLogs.map(r => String(r.picName).trim()).filter(Boolean))];
 
+  const recipes = getActiveNormalizedRecipes();
   let totalCupSold = 0;
-  (STATE.recipes || []).forEach(rcp => {
+  recipes.forEach(rcp => {
     totalCupSold += getEffectiveMenuSoldQty(STATE.selectedDate, rcp.id);
   });
 
-  const recipeCats = ['ALL', ...new Set((STATE.recipes || []).map(r => String(r.category || 'Signature').trim()).filter(Boolean))];
+  const ingCats = typeof getAllIngredientCategories === 'function' ? getAllIngredientCategories() : SUB_CATEGORIES;
+  const recipeCats = ['ALL', ...new Set(recipes.map(r => String(r.category || 'Signature').trim()).filter(Boolean))];
 
   main.innerHTML = `
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
@@ -650,12 +643,12 @@ function renderDailyTab(main) {
           </div>
 
           <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            ${['ALL', ...SUB_CATEGORIES].map(cat => `
-              <button onclick="STATE.dailyCatFilter='${cat}'; renderCurrentTab();"
+            ${['ALL', ...ingCats].map(cat => `
+              <button onclick="STATE.dailyCatFilter='${_escJs(cat)}'; renderCurrentTab();"
                 class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                   STATE.dailyCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'
                 }">
-                ${cat === 'ALL' ? 'Semua' : cat}
+                ${cat === 'ALL' ? 'Semua' : escHtml(cat)}
               </button>
             `).join('')}
           </div>
@@ -677,7 +670,7 @@ function renderDailyTab(main) {
 
           <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             ${recipeCats.map(cat => `
-              <button onclick="STATE.dailySalesCatFilter='${escHtml(cat)}'; renderCurrentTab();"
+              <button onclick="STATE.dailySalesCatFilter='${_escJs(cat)}'; renderCurrentTab();"
                 class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                   STATE.dailySalesCatFilter === cat ? 'bg-indigo-600 text-white' : 'bg-stone-100 text-zinc-600'
                 }">
@@ -798,7 +791,7 @@ async function submitDailyMenuSalesBatch() {
   if (!auth) return;
 
   const dateStr = STATE.selectedDate;
-  const recipes = Array.isArray(STATE.recipes) ? STATE.recipes : [];
+  const recipes = getActiveNormalizedRecipes();
   const sales = [];
 
   recipes.forEach(rcp => {
@@ -833,6 +826,9 @@ async function submitDailyMenuSalesBatch() {
     Object.keys(STATE.draftDailySales).forEach(k => {
       if (k.startsWith(prefix)) delete STATE.draftDailySales[k];
     });
+    try {
+      localStorage.setItem('bvg_daily_sales_cache', JSON.stringify(STATE.dailySales || []));
+    } catch (e) {}
     STATE.dailySubMode = 'stock';
     renderCurrentTab();
   }
@@ -987,7 +983,7 @@ function buildMonthlyListHtml() {
             <label class="block text-[9px] font-extrabold text-amber-800 uppercase text-right mb-0.5">SO Fisik (${escHtml(ing.unit)})</label>
             <input type="number" step="any" inputmode="decimal"
               value="${hasSo ? activeSo : ''}" placeholder="-"
-              oninput="onMonthlySoInput('${escHtml(ing.id)}', this.value)"
+              oninput="onMonthlySoInput('${_escJs(ing.id)}', this.value)"
               class="w-full px-2 py-1.5 rounded-xl border border-amber-400 bg-amber-50/50 text-xs font-extrabold text-right text-zinc-900 focus:border-amber-600 focus:bg-white focus:outline-none" />
           </div>
         </div>
@@ -1018,7 +1014,7 @@ function buildMonthlyListHtml() {
             }">${hasSo ? formatNum(s.selisih) : '-'}</b></span>
             <span class="text-zinc-500">Val SO: <b id="monthlyValSo_${escHtml(ing.id)}" class="text-zinc-900">${formatRp(s.valueSo)}</b></span>
           </div>
-          <button type="button" id="monthlyArrow_${escHtml(ing.id)}" onclick="toggleMonthlyDetailCard('${escHtml(ing.id)}')"
+          <button type="button" id="monthlyArrow_${escHtml(ing.id)}" onclick="toggleMonthlyDetailCard('${_escJs(ing.id)}')"
             class="text-amber-800 font-bold">
             ▼ Rincian Rp
           </button>
@@ -1050,6 +1046,7 @@ function renderMonthlyTab(main) {
   const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const summaryMap = getMonthlySummaryMap(mKey);
   const dirtyCount = countMonthlyDraftsForMonth(mKey);
+  const ingCats = typeof getAllIngredientCategories === 'function' ? getAllIngredientCategories() : SUB_CATEGORIES;
 
   let grandValueSo = 0;
   let grandPemakaian = 0;
@@ -1144,12 +1141,12 @@ function renderMonthlyTab(main) {
         </div>
 
         <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          ${['ALL', ...SUB_CATEGORIES].map(cat => `
-            <button onclick="STATE.monthlyCatFilter='${cat}'; renderCurrentTab();"
+          ${['ALL', ...ingCats].map(cat => `
+            <button onclick="STATE.monthlyCatFilter='${_escJs(cat)}'; renderCurrentTab();"
               class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                 STATE.monthlyCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'
               }">
-              ${cat === 'ALL' ? 'Semua' : cat}
+              ${cat === 'ALL' ? 'Semua' : escHtml(cat)}
             </button>
           `).join('')}
         </div>
