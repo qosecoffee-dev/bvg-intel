@@ -12,6 +12,57 @@ const _escJs = typeof escAttrJs === 'function'
   ? escAttrJs
   : (str) => escHtml(String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
 
+function _getTodayLocalSafe() {
+  if (typeof getLocalTodayStr === 'function') return getLocalTodayStr();
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+if (!STATE.selectedDate) {
+  STATE.selectedDate = _getTodayLocalSafe();
+}
+
+// Konversi semua format tanggal Google Sheets (ISO UTC / DD/MM/YYYY / YYYY-M-D) ke YYYY-MM-DD lokal
+function normalizeInvDateStr(raw) {
+  if (!raw) return '';
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return `${raw.getFullYear()}-${String(raw.getMonth() + 1).padStart(2, '0')}-${String(raw.getDate()).padStart(2, '0')}`;
+  }
+  const s = String(raw).trim();
+  if (!s) return '';
+
+  if (s.includes('T')) {
+    const dt = new Date(s);
+    if (!isNaN(dt.getTime())) {
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+  }
+
+  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (m) {
+    return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+  }
+
+  m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (m) {
+    return `${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+  }
+
+  return s.slice(0, 10);
+}
+
+function _matchIngRow(row, ingId, ingName) {
+  const rId = String(row.ingId ?? row.ingredientId ?? row.id ?? '').trim();
+  const targetId = String(ingId ?? '').trim();
+  if (rId && targetId && rId === targetId) return true;
+
+  const rName = String(row.ingName ?? row.name ?? row.namaBahan ?? '').trim().toLowerCase();
+  const targetName = String(ingName ?? '').trim().toLowerCase();
+  if (!rId && rName && targetName && rName === targetName) return true;
+
+  return false;
+}
+
 if (!Array.isArray(STATE.dailySales) || STATE.dailySales.length === 0) {
   try {
     const cachedSales = JSON.parse(localStorage.getItem('bvg_daily_sales_cache') || '[]');
@@ -23,9 +74,12 @@ if (!Array.isArray(STATE.dailySales) || STATE.dailySales.length === 0) {
   }
 }
 
-function getDailySavedSummary(dateStr, ingId) {
+function getDailySavedSummary(dateStr, ingId, ingName = '') {
+  const targetDate = normalizeInvDateStr(dateStr);
+  const resolvedName = ingName || ((STATE.ingredients || []).find(x => String(x.id) === String(ingId))?.name || '');
+
   const rows = (STATE.invDaily || []).filter(
-    r => String(r.date).slice(0, 10) === dateStr && String(r.ingId) === String(ingId)
+    r => normalizeInvDateStr(r.date) === targetDate && _matchIngRow(r, ingId, resolvedName)
   );
   let inQty = 0;
   let outQty = 0;
@@ -35,10 +89,10 @@ function getDailySavedSummary(dateStr, ingId) {
   const picMap = {};
 
   rows.forEach(r => {
-    const rIn = Number(r.inQty) || 0;
-    const rOut = Number(r.outQty) || 0;
-    const rWaste = Number(r.wasteQty) || 0;
-    const p = String(r.picName || '').trim();
+    const rIn = Number(r.inQty ?? r.in ?? r.IN ?? 0) || 0;
+    const rOut = Number(r.outQty ?? r.out ?? r.OUT ?? 0) || 0;
+    const rWaste = Number(r.wasteQty ?? r.waste ?? r.WASTE ?? 0) || 0;
+    const p = String(r.picName ?? r.pic ?? r.PIC ?? '').trim();
     const isPos = p.startsWith('POS Auto');
 
     inQty += rIn;
@@ -69,28 +123,30 @@ function getDailySavedSummary(dateStr, ingId) {
   };
 }
 
-function getDailyPrevCl(dateStr, ingId) {
-  const mKey = String(dateStr || '').slice(0, 7);
-  const targetDate = String(dateStr || '').slice(0, 10);
+function getDailyPrevCl(dateStr, ingId, ingName = '') {
+  const targetDate = normalizeInvDateStr(dateStr);
+  const mKey = targetDate.slice(0, 7);
   const ingKey = String(ingId);
+  const resolvedName = ingName || ((STATE.ingredients || []).find(x => String(x.id) === ingKey)?.name || '');
 
   const dateSet = new Set();
   (STATE.invDaily || []).forEach(r => {
-    const d = String(r.date || '').slice(0, 10);
-    if (String(r.ingId) === ingKey && d.slice(0, 7) === mKey && d < targetDate) {
+    const d = normalizeInvDateStr(r.date);
+    if (_matchIngRow(r, ingKey, resolvedName) && d.slice(0, 7) === mKey && d < targetDate) {
       dateSet.add(d);
     }
   });
   Object.keys(STATE.draftDaily || {}).forEach(k => {
     const [d, id] = k.split('__');
-    if (String(id) === ingKey && d && d.slice(0, 7) === mKey && d < targetDate) {
-      dateSet.add(d);
+    const normD = normalizeInvDateStr(d);
+    if (String(id) === ingKey && normD && normD.slice(0, 7) === mKey && normD < targetDate) {
+      dateSet.add(normD);
     }
   });
 
   let prevCl = 0;
   dateSet.forEach(d => {
-    const saved = getDailySavedSummary(d, ingKey);
+    const saved = getDailySavedSummary(d, ingKey, resolvedName);
     const draft = STATE.draftDaily[`${d}__${ingKey}`];
     if (draft) {
       const dIn = draft.inQty !== undefined ? Number(draft.inQty) : saved.inQty;
@@ -104,13 +160,14 @@ function getDailyPrevCl(dateStr, ingId) {
   return Math.round(prevCl * 10000) / 10000;
 }
 
-function getDailyRecord(dateStr, ingId) {
-  const prevCl = getDailyPrevCl(dateStr, ingId);
-  const saved = getDailySavedSummary(dateStr, ingId);
-  const draft = STATE.draftDaily[`${dateStr}__${ingId}`];
+function getDailyRecord(dateStr, ingId, ingName = '') {
+  const normDate = normalizeInvDateStr(dateStr);
+  const prevCl = getDailyPrevCl(normDate, ingId, ingName);
+  const saved = getDailySavedSummary(normDate, ingId, ingName);
+  const draft = STATE.draftDaily[`${normDate}__${ingId}`];
   if (draft) {
     const inQty = draft.inQty !== undefined ? (Number(draft.inQty) || 0) : saved.inQty;
-    const outQty = saved.outQty; // OUT otomatis mengikuti penjualan menu POS
+    const outQty = saved.outQty;
     const wasteQty = draft.wasteQty !== undefined ? (Number(draft.wasteQty) || 0) : saved.wasteQty;
     return {
       prevCl,
@@ -254,15 +311,30 @@ function onDailyCellInput(ingId, field, rawVal) {
 
 function buildDailyListHtml() {
   const dateStr = STATE.selectedDate;
-  const sorted = getSortedIngredients();
+  const sorted = typeof getSortedIngredients === 'function'
+    ? getSortedIngredients()
+    : (STATE.ingredients || []);
+
+  if (!Array.isArray(sorted) || sorted.length === 0) {
+    return `
+      <div class="bg-white p-6 rounded-2xl text-center border border-dashed border-stone-300 space-y-2.5">
+        <p class="text-xs font-semibold text-zinc-600">Data master bahan baku belum termuat dari Google Sheets.</p>
+        <button type="button" onclick="if(typeof syncAllData==='function'){syncAllData();}else{location.reload();}"
+          class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold shadow-sm active:scale-95">
+          ↻ Sinkronkan Data Sekarang
+        </button>
+      </div>
+    `;
+  }
+
   const q = String(STATE.dailySearch || '').trim().toLowerCase();
 
   const filtered = sorted.filter(ing => {
-    const matchCat = STATE.dailyCatFilter === 'ALL' || ing.subCategory === STATE.dailyCatFilter;
-    const matchQ = !q || ing.name.toLowerCase().includes(q) || ing.subCategory.toLowerCase().includes(q);
+    const matchCat = STATE.dailyCatFilter === 'ALL' || String(ing.subCategory || '') === STATE.dailyCatFilter;
+    const matchQ = !q || String(ing.name || '').toLowerCase().includes(q) || String(ing.subCategory || '').toLowerCase().includes(q);
     if (!matchCat || !matchQ) return false;
     if (STATE.dailyOnlyActive) {
-      const rec = getDailyRecord(dateStr, ing.id);
+      const rec = getDailyRecord(dateStr, ing.id, ing.name);
       return rec.inQty !== 0 || rec.outQty !== 0 || rec.wasteQty !== 0 || rec.isDirty;
     }
     return true;
@@ -279,7 +351,7 @@ function buildDailyListHtml() {
         ${STATE.dailyOnlyActive ? `
           <button type="button" onclick="STATE.dailyOnlyActive=false; renderCurrentTab();"
             class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">
-            Tampilkan Semua Bahan
+            Tampilkan Semua Bahan (${sorted.length})
           </button>
         ` : ''}
       </div>
@@ -287,7 +359,7 @@ function buildDailyListHtml() {
   }
 
   return filtered.map((ing, idx) => {
-    const rec = getDailyRecord(dateStr, ing.id);
+    const rec = getDailyRecord(dateStr, ing.id, ing.name);
     const isNeg = rec.clQty < 0;
     const hasActivity = rec.inQty !== 0 || rec.outQty !== 0 || rec.wasteQty !== 0 || rec.isDirty;
     const useStepper = isDiscreteUnit(ing.unit);
@@ -402,11 +474,12 @@ function getActiveNormalizedRecipes() {
 }
 
 function getSavedMenuSalesForDate(dateStr) {
+  const targetDate = normalizeInvDateStr(dateStr);
   const map = {};
   (STATE.dailySales || []).forEach(s => {
-    if (String(s.date).slice(0, 10) === dateStr) {
+    if (normalizeInvDateStr(s.date) === targetDate) {
       map[String(s.recipeId)] = {
-        soldQty: Number(s.soldQty) || 0,
+        soldQty: Number(s.soldQty ?? s.qty ?? 0) || 0,
         picName: String(s.picName || '').trim()
       };
     }
@@ -536,6 +609,7 @@ function scrollToDailyAuthSection() {
 }
 
 function renderDailyTab(main) {
+  if (!STATE.selectedDate) STATE.selectedDate = _getTodayLocalSafe();
   const [yStr, mStr, dStr] = STATE.selectedDate.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const isSalesMode = STATE.dailySubMode === 'sales';
@@ -543,7 +617,7 @@ function renderDailyTab(main) {
     ? countDailySalesDraftsForDate(STATE.selectedDate)
     : countDailyDraftsForDate(STATE.selectedDate);
 
-  const dayLogs = STATE.invDaily.filter(r => String(r.date).slice(0, 10) === STATE.selectedDate && r.picName);
+  const dayLogs = (STATE.invDaily || []).filter(r => normalizeInvDateStr(r.date) === STATE.selectedDate && r.picName);
   const uniquePics = [...new Set(dayLogs.map(r => String(r.picName).trim()).filter(Boolean))];
 
   const recipes = getActiveNormalizedRecipes();
@@ -552,7 +626,12 @@ function renderDailyTab(main) {
     totalCupSold += getEffectiveMenuSoldQty(STATE.selectedDate, rcp.id);
   });
 
-  const ingCats = typeof getAllIngredientCategories === 'function' ? getAllIngredientCategories() : SUB_CATEGORIES;
+  const ingCats = typeof getAllIngredientCategories === 'function'
+    ? getAllIngredientCategories()
+    : (typeof SUB_CATEGORIES !== 'undefined' ? SUB_CATEGORIES : []);
+  if (STATE.dailyCatFilter !== 'ALL' && !ingCats.includes(STATE.dailyCatFilter)) {
+    STATE.dailyCatFilter = 'ALL';
+  }
   const recipeCats = ['ALL', ...new Set(recipes.map(r => String(r.category || 'Signature').trim()).filter(Boolean))];
 
   main.innerHTML = `
@@ -575,7 +654,6 @@ function renderDailyTab(main) {
         </div>
       </div>
 
-      <!-- Pengalih Mode: Stok Bahan (IN/Waste) vs Penjualan Menu (Auto-OUT) -->
       <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
         <button type="button" onclick="STATE.dailySubMode='stock'; renderCurrentTab();"
           class="py-2 px-2 rounded-xl text-[11px] font-bold transition ${
@@ -687,7 +765,7 @@ function renderDailyTab(main) {
         ${buildDailyListHtml()}
       </section>
 
-      <section id="dailyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-14">
+      <section id="dailyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-24">
         ${renderPicPinBoxHtml('dailyAuth', 'PIC Penginput IN & Waste Harian')}
         <button onclick="submitDailyInventoryBatch()"
           class="w-full py-3 rounded-2xl bg-amber-600 text-white font-bold text-xs shadow-sm active:scale-95">
@@ -703,7 +781,7 @@ function renderDailyTab(main) {
         ${buildDailySalesListHtml()}
       </section>
 
-      <section id="dailySalesAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-14">
+      <section id="dailySalesAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-24">
         ${renderPicPinBoxHtml('dailySalesAuth', 'PIC Penginput Penjualan Menu')}
         <button onclick="submitDailyMenuSalesBatch()"
           class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-xs shadow-sm active:scale-95">
@@ -712,8 +790,8 @@ function renderDailyTab(main) {
       </section>
     `}
 
-    <!-- Sticky Bottom Bar saat ada draft perubahan -->
-    <div id="dailyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-5 left-0 right-0 z-20 px-3 pointer-events-none">
+    <!-- Sticky Bottom Bar di atas navigasi bawah -->
+    <div id="dailyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-20 left-0 right-0 z-20 px-3 pointer-events-none">
       <div class="max-w-lg mx-auto bg-zinc-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
         <span id="dailyStickyCount" class="text-[11px] font-bold text-amber-300">
           ${isSalesMode ? `${dirtyCount} menu siap dipotong ke stok` : `${dirtyCount} bahan siap disimpan`}
@@ -740,8 +818,8 @@ async function submitDailyInventoryBatch() {
     const draft = STATE.draftDaily[draftKey];
 
     if (draft) {
-      const saved = getDailySavedSummary(dateStr, ing.id);
-      const rec = getDailyRecord(dateStr, ing.id);
+      const saved = getDailySavedSummary(dateStr, ing.id, ing.name);
+      const rec = getDailyRecord(dateStr, ing.id, ing.name);
       const deltaIn = Math.round((rec.inQty - saved.inQty) * 10000) / 10000;
       const deltaWaste = Math.round((rec.wasteQty - saved.wasteQty) * 10000) / 10000;
 
@@ -1041,6 +1119,7 @@ function updateMonthlyListOnly() {
 }
 
 function renderMonthlyTab(main) {
+  if (!STATE.selectedDate) STATE.selectedDate = _getTodayLocalSafe();
   const [yStr, mStr] = STATE.selectedDate.split('-');
   const mKey = `${yStr}-${mStr}`;
   const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -1059,7 +1138,7 @@ function renderMonthlyTab(main) {
 
   const isOver = grandValueSo > 20000000;
 
-  const monthLogs = STATE.invMonthly.filter(m => String(m.monthKey) === mKey && m.picName);
+  const monthLogs = (STATE.invMonthly || []).filter(m => String(m.monthKey) === mKey && m.picName);
   const lastSoLog = monthLogs.length > 0
     ? [...monthLogs].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]
     : null;
@@ -1157,7 +1236,7 @@ function renderMonthlyTab(main) {
       ${buildMonthlyListHtml()}
     </section>
 
-    <section id="monthlyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-14">
+    <section id="monthlyAuthSaveSection" class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5 mb-24">
       ${renderPicPinBoxHtml('monthlyAuth', 'PIC Penginput Stock Opname (SO)')}
       <button onclick="submitMonthlyAuditBatch()"
         class="w-full py-3 rounded-2xl bg-zinc-900 text-white font-bold text-xs shadow-sm active:scale-95">
@@ -1165,7 +1244,7 @@ function renderMonthlyTab(main) {
       </button>
     </section>
 
-    <div id="monthlyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-5 left-0 right-0 z-20 px-3 pointer-events-none">
+    <div id="monthlyStickySaveBar" class="${dirtyCount > 0 ? '' : 'hidden'} fixed bottom-20 left-0 right-0 z-20 px-3 pointer-events-none">
       <div class="max-w-lg mx-auto bg-zinc-900/95 backdrop-blur text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 pointer-events-auto">
         <span id="monthlyStickyCount" class="text-[11px] font-bold text-amber-300">${dirtyCount} angka SO siap disimpan</span>
         <button type="button" onclick="scrollToMonthlyAuthSection()"
