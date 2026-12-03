@@ -1,5 +1,8 @@
 // ==================== CORE STATE & CONFIG ====================
-const EXACT_GAS_URL = 'https://script.google.com/macros/s/AKfycbynC9P-Hvdg3JnWz9ppqF7dw-iNz4fHFUc78yaBEsZ-PlwsDB0k-TCt52baRJJyvf-qSw/exec';
+const FALLBACK_GAS_URL = 'https://script.google.com/macros/s/AKfycbwftS8e89ttxlhv9ZmJ9zqm000lMTs1mzB_cTLiPO6L68WaotWHQQScmPJsUGgjqjWo/exec';
+const EXACT_GAS_URL = (typeof DEFAULT_API_URL !== 'undefined' && DEFAULT_API_URL && DEFAULT_API_URL.startsWith('https://script.google.com/'))
+  ? DEFAULT_API_URL
+  : FALLBACK_GAS_URL;
 
 // Pastikan URL di localStorage selalu sinkron otomatis dengan URL deployment aktif
 (function initApiUrl() {
@@ -111,6 +114,7 @@ const STATE = {
   vendors: [],
   teamBar: [],
   pastryDisplay: [],
+  dailySales: [],
   settings: {},
   draftDaily: {},
   draftMonthly: {},
@@ -128,8 +132,18 @@ const SUB_CATEGORIES = [
   'Tea & Herbs',
   'Fruit & Puree',
   'Packaging & Cup',
+  'Pastry & Bakery',
   'Other Base'
 ];
+
+function getAllIngredientCategories() {
+  const set = new Set(SUB_CATEGORIES);
+  (STATE.ingredients || []).forEach(ing => {
+    const c = String(ing.subCategory || '').trim();
+    if (c) set.add(c);
+  });
+  return Array.from(set);
+}
 
 // ==================== SIDEBAR NAVIGATION HELPERS ====================
 function applySidebarExpandedState(expanded) {
@@ -207,6 +221,15 @@ function escHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (ch) => _HTML_ESC_MAP[ch]);
 }
 const escapeHtml = escHtml;
+
+function escAttrJs(str) {
+  const jsEscaped = String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+  return escHtml(jsEscaped);
+}
 
 function formatNum(val) {
   const n = Number(val);
@@ -459,12 +482,13 @@ function renderIngAutocompleteHtml(prefix, selectedIngId = '', placeholder = 'Ke
 
   return `
     <div class="relative">
-      <input type="hidden" id="${prefix}_val" value="${escHtml(selectedIngId)}" />
-      <input type="text" id="${prefix}_txt" value="${escHtml(initLabel)}" placeholder="${escHtml(placeholder)}" autocomplete="off"
-        onfocus="filterIngAc('${prefix}', this.value)"
-        oninput="document.getElementById('${prefix}_val').value=''; filterIngAc('${prefix}', this.value)"
+      <input type="hidden" id="${escHtml(prefix)}_val" value="${escHtml(selectedIngId)}" />
+      <input type="text" id="${escHtml(prefix)}_txt" value="${escHtml(initLabel)}" placeholder="${escHtml(placeholder)}" autocomplete="off"
+        onfocus="filterIngAc('${escAttrJs(prefix)}', this.value)"
+        oninput="document.getElementById('${escAttrJs(prefix)}_val').value=''; filterIngAc('${escAttrJs(prefix)}', this.value)"
+        onblur="setTimeout(() => { const el = document.getElementById('${escAttrJs(prefix)}_list'); if (el) el.classList.add('hidden'); }, 180)"
         class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-semibold focus:border-amber-600 focus:outline-none" />
-      <div id="${prefix}_list" class="hidden absolute left-0 right-0 top-full mt-1 max-h-44 overflow-y-auto bg-white border border-stone-300 rounded-xl shadow-lg z-50 divide-y divide-stone-100"></div>
+      <div id="${escHtml(prefix)}_list" class="hidden absolute left-0 right-0 top-full mt-1 max-h-44 overflow-y-auto bg-white border border-stone-300 rounded-xl shadow-lg z-50 divide-y divide-stone-100"></div>
     </div>
   `;
 }
@@ -481,7 +505,7 @@ function filterIngAc(prefix, query) {
     listEl.innerHTML = `<div class="px-3 py-2 text-[11px] text-zinc-400">Bahan tidak ditemukan</div>`;
   } else {
     listEl.innerHTML = matches.map(ing => `
-      <button type="button" onclick="selectIngAc('${prefix}', '${escHtml(ing.id)}')"
+      <button type="button" onmousedown="selectIngAc('${escAttrJs(prefix)}', '${escAttrJs(ing.id)}')" onclick="selectIngAc('${escAttrJs(prefix)}', '${escAttrJs(ing.id)}')"
         class="w-full text-left px-3 py-2 hover:bg-amber-50 flex items-center justify-between text-xs">
         <span class="font-bold text-zinc-900">${escHtml(ing.name)}</span>
         <span class="text-[10px] text-zinc-500">${escHtml(ing.subCategory)} • ${escHtml(ing.unit)}</span>
@@ -666,7 +690,9 @@ function parseRecipeCompositionText(text) {
 
 function normalizeRecipe(raw, idx = 0) {
   let items = [];
-  const rawIng = raw.ingredients !== undefined ? raw.ingredients : raw['Komposisi Bahan'];
+  const rawIng = raw.ingredients !== undefined
+    ? raw.ingredients
+    : (raw.items !== undefined ? raw.items : raw['Komposisi Bahan']);
 
   if (Array.isArray(rawIng)) {
     items = rawIng;
@@ -711,9 +737,10 @@ function normalizeRecipe(raw, idx = 0) {
     category: String(raw.category || raw['Kategori'] || 'Signature'),
     sellingPrice,
     items,
+    ingredients: items,
     hpp,
     margin,
-    notes: String(raw.notes || raw['Catatan / SOP'] || ''),
+    notes: String(raw.notes || raw['Catatan SOP'] || raw['Catatan / SOP'] || ''),
     salesQty: Number(raw.salesQty) || 0,
     salesByMonth: raw.salesByMonth || {}
   };
@@ -732,6 +759,7 @@ function saveCacheToLocal() {
       vendors: STATE.vendors,
       teamBar: STATE.teamBar,
       pastryDisplay: STATE.pastryDisplay,
+      dailySales: STATE.dailySales,
       settings: STATE.settings
     }));
   } catch (e) {}
@@ -749,6 +777,7 @@ function loadCacheFromLocal() {
     STATE.vendors = raw.vendors || [];
     STATE.teamBar = raw.teamBar || [];
     STATE.pastryDisplay = raw.pastryDisplay || [];
+    STATE.dailySales = raw.dailySales || [];
     STATE.settings = raw.settings || {};
     return true;
   } catch (e) {
@@ -793,6 +822,7 @@ async function loadAllData(silent = false) {
       STATE.vendors = data.vendors || [];
       STATE.teamBar = data.teamBar || [];
       STATE.pastryDisplay = data.pastryDisplay || [];
+      STATE.dailySales = data.dailySales || [];
       STATE.settings = data.settings || {};
       STATE.lastSyncTime = nowStr;
       STATE.lastSyncOk = true;
@@ -1057,7 +1087,7 @@ function renderHomeTab(main) {
                   Sisa: <b>${formatNum(item.cur)}</b> / Min: ${formatNum(item.min)} ${escHtml(item.ing.unit)}
                 </p>
               </div>
-              <button onclick="quickOrderFromAlert('${escHtml(item.ing.id)}')"
+              <button onclick="quickOrderFromAlert('${escAttrJs(item.ing.id)}')"
                 class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-[10px] font-bold shrink-0 active:scale-95">
                 + PO
               </button>
@@ -1109,7 +1139,7 @@ function renderParStockListHtml() {
         <div class="w-24 shrink-0">
           <label class="block text-[9px] font-bold text-zinc-500 text-right mb-0.5">Min (${escHtml(ing.unit)})</label>
           <input type="number" step="any" value="${val}"
-            oninput="STATE.draftPar['${escHtml(ing.id)}']=Number(this.value)||0;"
+            oninput="STATE.draftPar['${escAttrJs(ing.id)}']=Number(this.value)||0;"
             class="w-full px-2 py-1.5 rounded-xl border border-amber-400 text-xs font-extrabold text-right bg-white" />
         </div>
       </div>
@@ -1199,8 +1229,8 @@ function renderMasterIngredientsListHtml() {
           </p>
         </div>
         <div class="flex gap-1 shrink-0">
-          <button onclick="openIngredientModal('${escHtml(ing.id)}')" class="w-8 h-8 rounded-xl bg-stone-100 text-xs">✏️</button>
-          <button onclick="deleteIngredientAction('${escHtml(ing.id)}')" class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 text-xs">🗑️</button>
+          <button onclick="openIngredientModal('${escAttrJs(ing.id)}')" class="w-8 h-8 rounded-xl bg-stone-100 text-xs">✏️</button>
+          <button onclick="deleteIngredientAction('${escAttrJs(ing.id)}')" class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 text-xs">🗑️</button>
         </div>
       </div>
     `;
@@ -1208,6 +1238,7 @@ function renderMasterIngredientsListHtml() {
 }
 
 function renderMasterIngredientsHtml() {
+  const allCats = getAllIngredientCategories();
   return `
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
@@ -1224,10 +1255,10 @@ function renderMasterIngredientsHtml() {
         oninput="STATE.ingSearch=this.value; const box=document.getElementById('masterIngListContainer'); if(box) box.innerHTML=renderMasterIngredientsListHtml();"
         placeholder="Cari nama bahan..." class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs focus:border-amber-600 focus:outline-none" />
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        ${['ALL', ...SUB_CATEGORIES].map(cat => `
-          <button onclick="STATE.ingCatFilter='${cat}'; renderCurrentTab();"
+        ${['ALL', ...allCats].map(cat => `
+          <button onclick="STATE.ingCatFilter='${escAttrJs(cat)}'; renderCurrentTab();"
             class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.ingCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'}">
-            ${cat === 'ALL' ? 'Semua' : cat}
+            ${cat === 'ALL' ? 'Semua' : escHtml(cat)}
           </button>
         `).join('')}
       </div>
@@ -1241,6 +1272,7 @@ function renderMasterIngredientsHtml() {
 
 function openIngredientModal(editId = '') {
   const ing = editId ? STATE.ingredients.find(x => String(x.id) === String(editId)) : null;
+  const allCats = getAllIngredientCategories();
   openModal(ing ? 'Edit Bahan Baku' : '+ Tambah Bahan Baku', `
     <div class="space-y-2.5">
       <div>
@@ -1251,7 +1283,7 @@ function openIngredientModal(editId = '') {
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">Sub Kategori</label>
           <select id="ingFormCat" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs bg-white">
-            ${SUB_CATEGORIES.map(c => `<option value="${c}" ${ing && ing.subCategory === c ? 'selected' : ''}>${c}</option>`).join('')}
+            ${allCats.map(c => `<option value="${escHtml(c)}" ${ing && ing.subCategory === c ? 'selected' : ''}>${escHtml(c)}</option>`).join('')}
           </select>
         </div>
         <div>
@@ -1275,7 +1307,7 @@ function openIngredientModal(editId = '') {
         <label class="block text-xs font-bold text-zinc-700 mb-1">Batas Minimum / Par Stock</label>
         <input id="ingFormMin" type="number" value="${ing ? ing.minStock : 0}" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
       </div>
-      <button onclick="submitIngredientForm('${escHtml(editId)}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
+      <button onclick="submitIngredientForm('${escAttrJs(editId)}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
         Simpan Bahan Baku
       </button>
     </div>
@@ -1312,7 +1344,11 @@ async function deleteIngredientAction(id) {
 function renderMasterRecipesListHtml() {
   const recipes = STATE.recipes.map(normalizeRecipe);
   const q = String(STATE.recipeSearch || '').trim().toLowerCase();
-  const filtered = recipes.filter(r => !q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q));
+  const filtered = recipes.filter(r => {
+    const matchCat = STATE.recipeCatFilter === 'ALL' || r.category === STATE.recipeCatFilter;
+    const matchQ = !q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
 
   if (filtered.length === 0) {
     return `<div class="bg-white p-4 rounded-2xl border border-stone-200 text-center text-xs text-zinc-400">Tidak ada resep menu yang cocok dengan pencarian.</div>`;
@@ -1328,8 +1364,8 @@ function renderMasterRecipesListHtml() {
             <h3 class="text-sm font-bold text-zinc-900 mt-1">${escHtml(r.name)}</h3>
           </div>
           <div class="flex gap-1">
-            <button onclick="openRecipeModal('${escHtml(r.id)}')" class="w-7 h-7 rounded-lg bg-stone-100 text-xs">✏️</button>
-            <button onclick="deleteRecipeAction('${escHtml(r.id)}')" class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 text-xs">🗑️</button>
+            <button onclick="openRecipeModal('${escAttrJs(r.id)}')" class="w-7 h-7 rounded-lg bg-stone-100 text-xs">✏️</button>
+            <button onclick="deleteRecipeAction('${escAttrJs(r.id)}')" class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 text-xs">🗑️</button>
           </div>
         </div>
         <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-stone-100 text-[11px]">
@@ -1338,8 +1374,8 @@ function renderMasterRecipesListHtml() {
           <div><span class="text-zinc-400 block text-[10px]">Margin</span><b class="text-emerald-700">${r.margin.toFixed(1)}%</b></div>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2.5">
-          <button onclick="downloadSingleRecipeHppPdf('${escHtml(r.id)}')" class="py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">PDF HPP</button>
-          <button onclick="downloadSingleRecipeSopPdf('${escHtml(r.id)}')" class="py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold">PDF SOP</button>
+          <button onclick="downloadSingleRecipeHppPdf('${escAttrJs(r.id)}')" class="py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold">PDF HPP</button>
+          <button onclick="downloadSingleRecipeSopPdf('${escAttrJs(r.id)}')" class="py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-bold">PDF SOP</button>
         </div>
       </div>
     `;
@@ -1347,6 +1383,11 @@ function renderMasterRecipesListHtml() {
 }
 
 function renderMasterRecipesHtml() {
+  const recipes = STATE.recipes.map(normalizeRecipe);
+  const catSet = new Set(['Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal']);
+  recipes.forEach(r => { if (r.category) catSet.add(r.category); });
+  const cats = Array.from(catSet);
+
   return `
     <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 mb-3 space-y-2.5">
       <div class="flex items-center justify-between gap-2">
@@ -1362,6 +1403,14 @@ function renderMasterRecipesHtml() {
         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
         oninput="STATE.recipeSearch=this.value; const box=document.getElementById('masterRecipeListContainer'); if(box) box.innerHTML=renderMasterRecipesListHtml();"
         placeholder="Cari nama menu..." class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs focus:border-amber-600 focus:outline-none" />
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        ${['ALL', ...cats].map(cat => `
+          <button onclick="STATE.recipeCatFilter='${escAttrJs(cat)}'; renderCurrentTab();"
+            class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.recipeCatFilter === cat ? 'bg-zinc-900 text-white' : 'bg-stone-100 text-zinc-600'}">
+            ${cat === 'ALL' ? 'Semua' : escHtml(cat)}
+          </button>
+        `).join('')}
+      </div>
     </section>
 
     <section id="masterRecipeListContainer" class="space-y-2.5">
@@ -1374,8 +1423,12 @@ const renderMasterRecipesTab = renderMasterRecipesHtml;
 const renderRecipesSubTab = renderMasterRecipesHtml;
 
 function openRecipeModal(editId = '') {
-  const existing = editId ? normalizeRecipe(STATE.recipes.find(x => String(x.id) === String(editId)) || {}) : null;
+  const existing = editId ? getNormalizedRecipes().find(x => String(x.id) === String(editId)) : null;
   window._recipeDraftItems = existing ? existing.items.map(x => ({ ...x })) : [];
+
+  const catSet = new Set(['Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal']);
+  if (existing && existing.category) catSet.add(existing.category);
+  const cats = Array.from(catSet);
 
   window._acCallbacks['rcpAc'] = (ing) => {
     window._recipeDraftItems.push({ ingId: ing.id, name: ing.name, unit: ing.unit, qty: 0, unitCost: getIngUnitCost(ing) });
@@ -1394,8 +1447,8 @@ function openRecipeModal(editId = '') {
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">Kategori</label>
           <select id="rcpCat" class="w-full px-2.5 py-2 rounded-xl border border-stone-300 text-xs bg-white">
-            ${['Signature', 'Coffee', 'Non-Coffee', 'Matcha & Tea', 'Mocktail', 'Seasonal'].map(c =>
-              `<option value="${c}" ${existing && existing.category === c ? 'selected' : ''}>${c}</option>`
+            ${cats.map(c =>
+              `<option value="${escHtml(c)}" ${existing && existing.category === c ? 'selected' : ''}>${escHtml(c)}</option>`
             ).join('')}
           </select>
         </div>
@@ -1415,7 +1468,7 @@ function openRecipeModal(editId = '') {
         <label class="block text-xs font-bold text-zinc-700 mb-1">Catatan / Langkah SOP Penyajian</label>
         <textarea id="rcpNotes" rows="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs">${escHtml(existing ? existing.notes : '')}</textarea>
       </div>
-      <button onclick="submitRecipeForm('${escHtml(editId)}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
+      <button onclick="submitRecipeForm('${escAttrJs(editId)}', '${escAttrJs(existing ? existing.name : '')}')" class="w-full py-2.5 rounded-xl bg-amber-600 text-white font-bold text-xs">
         Simpan Resep & HPP
       </button>
     </div>
@@ -1452,7 +1505,7 @@ function recalcRecipeModalSummary() {
   `;
 }
 
-async function submitRecipeForm(editRecipeId) {
+async function submitRecipeForm(editRecipeId, oldName = '') {
   const name = (document.getElementById('rcpName')?.value || '').trim();
   const category = document.getElementById('rcpCat')?.value || 'Signature';
   const sellingPrice = Number(document.getElementById('rcpSell')?.value) || 0;
@@ -1466,7 +1519,7 @@ async function submitRecipeForm(editRecipeId) {
 
   await postToBackend({
     action: 'saveRecipe',
-    recipe: { id: editRecipeId || ('rcp_' + Date.now()), name, category, sellingPrice, ingredients: items, hpp, margin, notes }
+    recipe: { id: editRecipeId || ('rcp_' + Date.now()), oldName, name, category, sellingPrice, ingredients: items, hpp, margin, notes }
   }, `Resep ${name} disimpan!`);
 }
 
