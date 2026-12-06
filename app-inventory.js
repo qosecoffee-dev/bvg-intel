@@ -108,29 +108,52 @@ function getDailySavedSummary(dateStr, ingId, ingName = '') {
   };
 }
 
+// Hitung Closing Stock (CL) terakhir sebelum targetDate lintas tanggal & lintas bulan
 function getDailyPrevCl(dateStr, ingId, ingName = '') {
   const targetDate = normalizeInvDateStr(dateStr);
-  const mKey = targetDate.slice(0, 7);
-  const ingKey = String(ingId);
+  const targetMonth = targetDate.slice(0, 7);
+  const ingKey = String(ingId).trim();
   const resolvedName = ingName || ((STATE.ingredients || []).find(x => String(x.id) === ingKey)?.name || '');
+
+  // Cek apakah ada Stock Opname (SO) fisik pada bulan-bulan sebelumnya sebagai baseline akurat
+  let baselineStock = 0;
+  let cutoffDate = ''; // mutasi setelah cutoffDate akan dijumlahkan di atas baselineStock
+
+  const validSoMonths = (STATE.invMonthly || [])
+    .filter(m => {
+      const mMon = String(m.monthKey || m.month || '').trim().slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(mMon) || mMon >= targetMonth) return false;
+      const rawSo = m.soQty !== undefined ? m.soQty : m.so;
+      if (rawSo === '' || rawSo === null || rawSo === undefined) return false;
+      return _matchIngRow(m, ingKey, resolvedName);
+    })
+    .sort((a, b) => String(a.monthKey || a.month).localeCompare(String(b.monthKey || b.month)));
+
+  if (validSoMonths.length > 0) {
+    const latestSo = validSoMonths[validSoMonths.length - 1];
+    const soMon = String(latestSo.monthKey || latestSo.month).trim().slice(0, 7);
+    const rawSo = latestSo.soQty !== undefined ? latestSo.soQty : latestSo.so;
+    baselineStock = Number(rawSo) || 0;
+    cutoffDate = `${soMon}-31`;
+  }
 
   const dateSet = new Set();
   (STATE.invDaily || []).forEach(r => {
     const d = normalizeInvDateStr(r.date);
-    if (_matchIngRow(r, ingKey, resolvedName) && d.slice(0, 7) === mKey && d < targetDate) {
+    if (d && d < targetDate && (!cutoffDate || d > cutoffDate) && _matchIngRow(r, ingKey, resolvedName)) {
       dateSet.add(d);
     }
   });
   Object.keys(STATE.draftDaily || {}).forEach(k => {
     const [d, id] = k.split('__');
     const normD = normalizeInvDateStr(d);
-    if (String(id) === ingKey && normD && normD.slice(0, 7) === mKey && normD < targetDate) {
+    if (String(id).trim() === ingKey && normD && normD < targetDate && (!cutoffDate || normD > cutoffDate)) {
       dateSet.add(normD);
     }
   });
 
-  let prevCl = 0;
-  dateSet.forEach(d => {
+  let prevCl = baselineStock;
+  Array.from(dateSet).sort().forEach(d => {
     const saved = getDailySavedSummary(d, ingKey, resolvedName);
     const draft = STATE.draftDaily[`${d}__${ingKey}`];
     if (draft) {
@@ -179,12 +202,42 @@ function getDailyRecord(dateStr, ingId, ingName = '') {
   };
 }
 
+// Selaraskan kalkulasi bulanan dengan carryover stok awal dari bulan sebelumnya
+if (typeof getMonthlySummaryMap === 'function') {
+  const _origGetMonthlySummaryMap = getMonthlySummaryMap;
+  getMonthlySummaryMap = function(mKey) {
+    const targetMonth = String(mKey || '').trim().slice(0, 7);
+    const map = _origGetMonthlySummaryMap(targetMonth);
+    const firstDayOfMonth = `${targetMonth}-01`;
+
+    (STATE.ingredients || []).forEach(ing => {
+      const s = map[ing.id];
+      if (!s) return;
+      const openingStock = getDailyPrevCl(firstDayOfMonth, ing.id, ing.name);
+      const unitCost = typeof getIngUnitCost === 'function' ? getIngUnitCost(ing) : 0;
+      s.openingStock = openingStock;
+      s.totalCl = Math.round((openingStock + s.totalIn - s.totalOut - s.totalWaste) * 10000) / 10000;
+
+      const draft = STATE.draftMonthly[`${targetMonth}__${ing.id}`];
+      const activeSo = draft && draft.soQty !== undefined ? draft.soQty : s.soQty;
+      if (activeSo !== '' && activeSo !== null && activeSo !== undefined) {
+        const soNum = Number(activeSo) || 0;
+        s.selisih = Math.round((soNum - s.totalCl) * 10000) / 10000;
+        s.valueSo = soNum * unitCost;
+      }
+    });
+
+    return map;
+  };
+}
+
 function setDailyDateParts(year, month, day) {
   const y = Number(year);
   const m = Number(month);
   const maxDay = new Date(y, m, 0).getDate();
   const d = Math.min(Math.max(1, Number(day)), maxDay);
   STATE.selectedDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  STATE._userPickedDailyDate = true;
   renderCurrentTab();
 }
 
@@ -595,6 +648,19 @@ function scrollToDailyAuthSection() {
 
 function renderDailyTab(main) {
   if (!STATE.selectedDate) STATE.selectedDate = _getTodayLocalSafe();
+
+  const allDaily = Array.isArray(STATE.invDaily) ? STATE.invDaily : [];
+  const availableDates = [...new Set(allDaily.map(r => normalizeInvDateStr(r.date)).filter(Boolean))].sort();
+  const latestAvailableDate = availableDates.length > 0 ? availableDates[availableDates.length - 1] : '';
+
+  // Auto-lompat ke tanggal terakhir yang punya data saat pertama buka jika hari ini belum ada mutasi
+  if (!STATE._userPickedDailyDate && latestAvailableDate) {
+    const hasTodayData = allDaily.some(r => normalizeInvDateStr(r.date) === STATE.selectedDate);
+    if (!hasTodayData) {
+      STATE.selectedDate = latestAvailableDate;
+    }
+  }
+
   const [yStr, mStr, dStr] = STATE.selectedDate.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const isSalesMode = STATE.dailySubMode === 'sales';
@@ -602,13 +668,8 @@ function renderDailyTab(main) {
     ? countDailySalesDraftsForDate(STATE.selectedDate)
     : countDailyDraftsForDate(STATE.selectedDate);
 
-  const allDaily = Array.isArray(STATE.invDaily) ? STATE.invDaily : [];
   const rowsOnSelectedDate = allDaily.filter(r => normalizeInvDateStr(r.date) === STATE.selectedDate);
   const uniquePics = [...new Set(rowsOnSelectedDate.map(r => String(r.picName || '').trim()).filter(Boolean))];
-
-  // Cari tanggal terbaru yang punya data jika tanggal saat ini kosong
-  const availableDates = [...new Set(allDaily.map(r => normalizeInvDateStr(r.date)).filter(Boolean))].sort();
-  const latestAvailableDate = availableDates.length > 0 ? availableDates[availableDates.length - 1] : '';
 
   const recipes = getActiveNormalizedRecipes();
   let totalCupSold = 0;
@@ -652,9 +713,9 @@ function renderDailyTab(main) {
           ${allDaily.length === 0 ? `
             <span class="text-amber-950">⚠️ <b>0 log mutasi</b> diterima dari Google Sheets. Pastikan <b>Code.gs</b> mengirim data mutasi harian.</span>
           ` : `
-            <span class="text-amber-950">Belum ada input di <b>${STATE.selectedDate}</b>. Data terakhir ada di <b>${latestAvailableDate}</b>.</span>
-            ${latestAvailableDate ? `
-              <button type="button" onclick="STATE.selectedDate='${latestAvailableDate}'; renderCurrentTab();"
+            <span class="text-amber-950">Belum ada input di <b>${STATE.selectedDate}</b>. Stok awal tetap otomatis mengambil sisa akhir terakhir.</span>
+            ${latestAvailableDate && latestAvailableDate !== STATE.selectedDate ? `
+              <button type="button" onclick="STATE.selectedDate='${latestAvailableDate}'; STATE._userPickedDailyDate=true; renderCurrentTab();"
                 class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-bold shrink-0 active:scale-95">
                 Buka ${latestAvailableDate}
               </button>
@@ -1019,7 +1080,7 @@ function buildMonthlyListHtml() {
       const draft = STATE.draftMonthly[`${mKey}__${ing.id}`];
       const activeSo = draft && draft.soQty !== undefined ? draft.soQty : s.soQty;
       const hasSo = activeSo !== '' && activeSo !== null && activeSo !== undefined;
-      return (s.totalIn || 0) !== 0 || (s.totalOut || 0) !== 0 || (s.totalWaste || 0) !== 0 || hasSo;
+      return (s.openingStock || 0) !== 0 || (s.totalIn || 0) !== 0 || (s.totalOut || 0) !== 0 || (s.totalWaste || 0) !== 0 || hasSo;
     }
     return true;
   });
@@ -1044,7 +1105,7 @@ function buildMonthlyListHtml() {
 
   return filtered.map((ing, idx) => {
     const s = summaryMap[ing.id] || {
-      totalIn: 0, totalOut: 0, totalWaste: 0, totalCl: 0,
+      openingStock: 0, totalIn: 0, totalOut: 0, totalWaste: 0, totalCl: 0,
       soQty: '', selisih: 0, pemakaianBar: 0, wasteCost: 0, valueSo: 0, picName: ''
     };
     const draft = STATE.draftMonthly[`${mKey}__${ing.id}`];
@@ -1062,6 +1123,7 @@ function buildMonthlyListHtml() {
               <span class="text-[10px] font-bold text-zinc-400">#${idx + 1}</span>
               <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 font-semibold">${escHtml(ing.subCategory)}</span>
               <span class="text-[10px] text-zinc-400 font-semibold">${escHtml(ing.unit)}</span>
+              ${s.openingStock ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-stone-100 text-zinc-700 font-bold">Awal: ${formatNum(s.openingStock)}</span>` : ''}
             </div>
             <h3 class="text-xs font-bold text-zinc-900 mt-1 leading-snug">${escHtml(ing.name)}</h3>
           </div>
