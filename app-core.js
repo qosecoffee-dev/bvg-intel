@@ -4,7 +4,6 @@ const EXACT_GAS_URL = (typeof DEFAULT_API_URL !== 'undefined' && DEFAULT_API_URL
   ? DEFAULT_API_URL
   : FALLBACK_GAS_URL;
 
-// Pastikan URL di localStorage selalu sinkron otomatis dengan URL deployment aktif
 (function initApiUrl() {
   if (EXACT_GAS_URL && EXACT_GAS_URL.startsWith('https://script.google.com/')) {
     const saved = localStorage.getItem('bvg_intel_api_url') || '';
@@ -181,7 +180,6 @@ function getAllIngredientCategories() {
   return Array.from(set);
 }
 
-// Normalisasi data Tim_Bar agar PIN 4 digit selalu konsisten (misal 0123 atau 1234.0)
 function normalizeAllTeamBar() {
   STATE.teamBar = (STATE.teamBar || []).map(t => {
     const nama = String(t.nama ?? t.name ?? t.pic ?? '').trim();
@@ -198,7 +196,6 @@ function normalizeAllTeamBar() {
   }).filter(t => t.nama !== '');
 }
 
-// Normalisasi seluruh baris mutasi harian dari Google Sheets agar terbaca konsisten
 function normalizeAllDailyRows() {
   const idByName = {};
   const nameById = {};
@@ -1391,8 +1388,8 @@ function renderMasterIngredientsListHtml() {
           <h3 class="text-xs font-bold text-zinc-900 mt-1">${escHtml(ing.name)}</h3>
           <p class="text-[11px] text-zinc-500">
             ${formatRp(ing.price)} / ${formatNum(ing.packSize)} ${escHtml(ing.unit)}
-- <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
-- Min: ${formatNum(ing.minStock)}
+            • <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
+            • Min: ${formatNum(ing.minStock)}
           </p>
         </div>
         <div class="flex gap-1 shrink-0">
@@ -1739,7 +1736,9 @@ function renderCurrentTab() {
   else if (STATE.activeTab === 'master') renderMasterTab(main);
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+function bootBvgIntelApp() {
+  if (window._bvgAppBooted) return;
+  window._bvgAppBooted = true;
   try {
     const savedExp = localStorage.getItem('bvg_sidebar_expanded');
     if (savedExp === '0') applySidebarExpandedState(false);
@@ -1750,4 +1749,10 @@ window.addEventListener('DOMContentLoaded', () => {
   loadCacheFromLocal();
   renderCurrentTab();
   loadAllData(false);
-});
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', bootBvgIntelApp);
+} else {
+  bootBvgIntelApp();
+}
