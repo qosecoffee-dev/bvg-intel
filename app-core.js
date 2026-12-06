@@ -50,6 +50,13 @@ function normalizeDateToLocalYmd(raw) {
   return s.slice(0, 10);
 }
 
+function normalizePinString(rawPin) {
+  if (rawPin === '' || rawPin === null || rawPin === undefined) return '';
+  const cleaned = String(rawPin).trim().replace(/\.0+$/, '').replace(/\D/g, '');
+  if (!cleaned) return '';
+  return cleaned.length < 4 ? cleaned.padStart(4, '0') : cleaned;
+}
+
 function getFormattedNowId() {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
@@ -174,6 +181,23 @@ function getAllIngredientCategories() {
   return Array.from(set);
 }
 
+// Normalisasi data Tim_Bar agar PIN 4 digit selalu konsisten (misal 0123 atau 1234.0)
+function normalizeAllTeamBar() {
+  STATE.teamBar = (STATE.teamBar || []).map(t => {
+    const nama = String(t.nama ?? t.name ?? t.pic ?? '').trim();
+    const jabatan = String(t.jabatan ?? t.role ?? t.posisi ?? 'Barista').trim();
+    const pin = normalizePinString(t.pin ?? t.kodePin ?? t.passcode ?? t.sandi ?? '');
+    return {
+      ...t,
+      nama,
+      name: nama,
+      jabatan,
+      role: jabatan,
+      pin
+    };
+  }).filter(t => t.nama !== '');
+}
+
 // Normalisasi seluruh baris mutasi harian dari Google Sheets agar terbaca konsisten
 function normalizeAllDailyRows() {
   const idByName = {};
@@ -277,11 +301,11 @@ function toggleSidebarNav() {
 
 // ==================== FORMATTERS & HELPERS ====================
 const _HTML_ESC_MAP = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;'
+  '&': '&',
+  '<': '<',
+  '>': '>',
+  '"': '"',
+  "'": '''
 };
 
 function escHtml(str) {
@@ -419,10 +443,10 @@ function openSettingsModal() {
 
 function unlockSettingsUrl() {
   const picName = (document.getElementById('unlockAdminPic')?.value || '').trim();
-  const pin = (document.getElementById('unlockAdminPin')?.value || '').trim();
+  const pin = normalizePinString(document.getElementById('unlockAdminPin')?.value || '');
 
   if (!picName) {
-    showToast('Pilih akun Head Bar terlebih dahulu!');
+    showToast('Pilih akun PIC / Head Bar terlebih dahulu!');
     return;
   }
   if (!/^\d{4}$/.test(pin)) {
@@ -435,12 +459,14 @@ function unlockSettingsUrl() {
     showToast('Data PIC tidak ditemukan di sheet Tim_Bar!');
     return;
   }
-  if (!isHeadBarRole(member.jabatan)) {
+
+  const hasAdminMembers = STATE.teamBar.some(t => isHeadBarRole(t.jabatan));
+  if (hasAdminMembers && member.jabatan && !isHeadBarRole(member.jabatan)) {
     showToast('Hanya PIN Head Bar / Admin yang diizinkan!');
     return;
   }
 
-  const sheetPin = String(member.pin ?? '').trim();
+  const sheetPin = normalizePinString(member.pin ?? '');
   if (!sheetPin || sheetPin !== pin) {
     showToast('PIN salah! Periksa PIN di sheet Tim_Bar.');
     return;
@@ -524,7 +550,7 @@ function getPicPinValues(prefix) {
   const picEl = document.getElementById(`${prefix}_pic`);
   const pinEl = document.getElementById(`${prefix}_pin`);
   const picName = (picEl?.value || '').trim();
-  const pin = (pinEl?.value || '').trim();
+  const pin = normalizePinString(pinEl?.value || '');
 
   if (!picName) {
     showToast('Pilih Nama PIC terlebih dahulu!');
@@ -844,6 +870,7 @@ function loadCacheFromLocal() {
     STATE.pastryDisplay = raw.pastryDisplay || [];
     STATE.dailySales = raw.dailySales || [];
     STATE.settings = raw.settings || {};
+    normalizeAllTeamBar();
     normalizeAllDailyRows();
     return true;
   } catch (e) {
@@ -890,6 +917,7 @@ async function loadAllData(silent = false) {
       STATE.pastryDisplay = data.pastryDisplay || [];
       STATE.dailySales = data.dailySales || [];
       STATE.settings = data.settings || {};
+      normalizeAllTeamBar();
       normalizeAllDailyRows();
 
       STATE.lastSyncTime = nowStr;
@@ -1363,8 +1391,8 @@ function renderMasterIngredientsListHtml() {
           <h3 class="text-xs font-bold text-zinc-900 mt-1">${escHtml(ing.name)}</h3>
           <p class="text-[11px] text-zinc-500">
             ${formatRp(ing.price)} / ${formatNum(ing.packSize)} ${escHtml(ing.unit)}
-            • <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
-            • Min: ${formatNum(ing.minStock)}
+- <b class="text-amber-800">${formatRp(uCost)}/${escHtml(ing.unit)}</b>
+- Min: ${formatNum(ing.minStock)}
           </p>
         </div>
         <div class="flex gap-1 shrink-0">
