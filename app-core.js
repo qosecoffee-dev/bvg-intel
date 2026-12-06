@@ -298,11 +298,11 @@ function toggleSidebarNav() {
 
 // ==================== FORMATTERS & HELPERS ====================
 const _HTML_ESC_MAP = {
-  '&': '&',
-  '<': '<',
-  '>': '>',
-  '"': '"',
-  "'": '''
+  '&': String.fromCharCode(38) + 'amp;',
+  '<': String.fromCharCode(38) + 'lt;',
+  '>': String.fromCharCode(38) + 'gt;',
+  '"': String.fromCharCode(38) + 'quot;',
+  "'": String.fromCharCode(38) + '#39;'
 };
 
 function escHtml(str) {
