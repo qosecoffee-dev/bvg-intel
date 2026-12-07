@@ -160,29 +160,29 @@ function getMenuEngineeringAnalysis() {
     const isHighMargin = item.cm >= avgCm;
 
     let quadrant = 'DOG';
-    let badge = '🐕 DOG';
-    let badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
-    let cardAccent = 'border-l-4 border-l-rose-400';
-    let actionHint = 'Evaluasi resep, ganti menu baru, atau hapus jika membebani stok.';
+    let badge = 'DOG';
+    let badgeClass = 'bg-rose-50 text-rose-700 border-rose-200/90';
+    let cardAccent = 'border-l-[3px] border-l-rose-400';
+    let actionHint = 'Evaluasi komposisi resep, perbarui penyajian, atau ganti menu baru.';
 
     if (isHighPop && isHighMargin) {
       quadrant = 'STAR';
-      badge = '⭐ STAR';
-      badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
-      cardAccent = 'border-l-4 border-l-emerald-500';
-      actionHint = 'Menu andalan! Jaga konsistensi resep & tonjolkan di buku menu.';
+      badge = 'STAR';
+      badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200/90';
+      cardAccent = 'border-l-[3px] border-l-emerald-500';
+      actionHint = 'Menu unggulan — jaga konsistensi resep & tonjolkan di buku menu.';
     } else if (isHighPop && !isHighMargin) {
       quadrant = 'PLOWHORSE';
-      badge = '🐎 PLOWHORSE';
-      badgeClass = 'bg-amber-100 text-amber-900 border-amber-200';
-      cardAccent = 'border-l-4 border-l-amber-500';
-      actionHint = 'Laris tapi margin tipis. Optimalkan takaran HPP, upsell topping, atau naikkan harga bertahap.';
+      badge = 'PLOWHORSE';
+      badgeClass = 'bg-amber-50 text-amber-800 border-amber-200/90';
+      cardAccent = 'border-l-[3px] border-l-amber-500';
+      actionHint = 'Volume tinggi, margin tipis — optimalkan takaran HPP atau upsell add-on.';
     } else if (!isHighPop && isHighMargin) {
       quadrant = 'PUZZLE';
-      badge = '🧩 PUZZLE';
-      badgeClass = 'bg-indigo-100 text-indigo-800 border-indigo-200';
-      cardAccent = 'border-l-4 border-l-indigo-500';
-      actionHint = 'Margin tebal tapi kurang laku. Dorong rekomendasi kasir/barista & promo bundling.';
+      badge = 'PUZZLE';
+      badgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200/90';
+      cardAccent = 'border-l-[3px] border-l-indigo-500';
+      actionHint = 'Margin sehat, volume rendah — dorong rekomendasi barista & paket bundling.';
     }
 
     return { ...item, salesMix, isHighPop, isHighMargin, quadrant, badge, badgeClass, cardAccent, actionHint };
@@ -216,7 +216,7 @@ function updateMenuEngLiveMetrics() {
     const badgeEl = document.getElementById('meBadge_' + item.id);
     if (badgeEl) {
       badgeEl.textContent = item.badge;
-      badgeEl.className = `text-[10px] px-2 py-0.5 rounded-full border font-bold ${item.badgeClass}`;
+      badgeEl.className = `text-[9.5px] tracking-wider px-2 py-0.5 rounded-md border font-semibold ${item.badgeClass}`;
     }
     const mixEl = document.getElementById('meMix_' + item.id);
     if (mixEl) mixEl.textContent = `${item.salesMix.toFixed(1)}%`;
@@ -225,15 +225,15 @@ function updateMenuEngLiveMetrics() {
     const profEl = document.getElementById('meProfit_' + item.id);
     if (profEl) profEl.textContent = formatRp(item.totalProfit);
     const hintEl = document.getElementById('meHint_' + item.id);
-    if (hintEl) hintEl.textContent = `💡 ${item.actionHint}`;
+    if (hintEl) hintEl.textContent = item.actionHint;
   });
 }
 
 function scheduleMenuEngAutoSave() {
   const statusEl = document.getElementById('meAutoSaveStatus');
   if (statusEl) {
-    statusEl.textContent = '↻ Menyimpan ke Sheets...';
-    statusEl.className = 'text-[10px] font-bold text-amber-700';
+    statusEl.textContent = 'Menyimpan ke Google Sheets...';
+    statusEl.className = 'text-[10.5px] font-medium text-amber-800';
   }
   clearTimeout(window._meAutoSaveTimer);
   window._meAutoSaveTimer = setTimeout(async () => {
@@ -241,11 +241,11 @@ function scheduleMenuEngAutoSave() {
     const sEl = document.getElementById('meAutoSaveStatus');
     if (sEl) {
       if (ok) {
-        sEl.textContent = `✓ Tersimpan otomatis (${getMenuEngPeriodLabel()})`;
-        sEl.className = 'text-[10px] font-bold text-emerald-700';
+        sEl.textContent = `Tersimpan otomatis • ${getMenuEngPeriodLabel()}`;
+        sEl.className = 'text-[10.5px] font-medium text-emerald-700';
       } else {
-        sEl.textContent = '⚠️ Tersimpan lokal (ketuk Sync Sekarang)';
-        sEl.className = 'text-[10px] font-bold text-rose-700';
+        sEl.textContent = 'Tersimpan lokal (ketuk Sync Sekarang)';
+        sEl.className = 'text-[10.5px] font-medium text-rose-700';
       }
     }
   }, 1200);
@@ -302,54 +302,56 @@ function buildMenuEngCardsHtml() {
 
   if (visibleItems.length === 0) {
     return `
-      <div class="bg-white p-6 rounded-2xl text-center border border-stone-200 text-xs text-zinc-500">
+      <div class="bg-white p-7 rounded-2xl text-center border border-stone-200/90 text-xs text-zinc-500">
         Tidak ada menu yang cocok dengan filter kuadran atau pencarian saat ini.
       </div>
     `;
   }
 
   return visibleItems.map(item => `
-    <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 ${item.cardAccent} space-y-2.5">
-      <div class="flex items-start justify-between gap-2.5">
+    <article class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200/80 ${item.cardAccent} space-y-3 transition">
+      <div class="flex items-start justify-between gap-3">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span id="meBadge_${escHtml(item.id)}" class="text-[10px] px-2 py-0.5 rounded-full border font-bold ${item.badgeClass}">${item.badge}</span>
-            <span class="text-[10px] px-2 py-0.5 rounded bg-stone-100 text-zinc-600 font-semibold">${escHtml(item.category)}</span>
+            <span id="meBadge_${escHtml(item.id)}" class="text-[9.5px] tracking-wider px-2 py-0.5 rounded-md border font-semibold ${item.badgeClass}">${item.badge}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 font-medium">${escHtml(item.category)}</span>
           </div>
-          <h3 class="text-sm font-bold text-zinc-900 mt-1.5 leading-snug">${escHtml(item.name)}</h3>
-          <p class="text-[10px] text-zinc-500 mt-0.5">
-            Jual <b>${formatRp(item.sellingPrice)}</b> • HPP <b>${formatRp(item.hpp)}</b>
+          <h3 class="text-[14px] font-semibold tracking-tight text-zinc-900 mt-1.5 leading-snug">${escHtml(item.name)}</h3>
+          <p class="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
+            Jual <span class="font-semibold text-zinc-700">${formatRp(item.sellingPrice)}</span>
+            <span class="mx-1 text-stone-300">•</span>
+            HPP <span class="font-semibold text-zinc-700">${formatRp(item.hpp)}</span>
           </p>
         </div>
 
         <div class="w-24 shrink-0">
-          <label class="block text-[9px] font-bold text-amber-800 uppercase text-right mb-0.5">Terjual (Cup)</label>
+          <label class="block text-[9px] tracking-wider font-semibold text-amber-800 uppercase text-right mb-1">Terjual (Cup)</label>
           <input type="number" inputmode="numeric" value="${item.salesQty || ''}" placeholder="0"
             oninput="onMenuSalesInput('${_escJsMe(item.id)}', this.value)"
-            class="w-full px-2.5 py-2 rounded-xl border-2 border-amber-400 bg-amber-50/50 text-sm font-extrabold text-right text-zinc-900 focus:outline-none focus:border-amber-600" />
+            class="w-full px-2.5 py-2 rounded-xl border border-amber-300/90 bg-amber-50/40 text-sm font-bold tabular-nums text-right text-zinc-900 focus:outline-none focus:border-amber-600 focus:bg-white transition" />
         </div>
       </div>
 
-      <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-stone-100 text-[11px]">
-        <div class="p-2 rounded-xl bg-emerald-50/60">
-          <span class="text-emerald-800 block text-[9px] font-bold">Margin / Cup</span>
-          <b class="text-emerald-900">${formatRp(item.cm)}</b>
+      <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-stone-100 text-[11px] tabular-nums">
+        <div class="px-2.5 py-2 rounded-xl bg-emerald-50/50 border border-emerald-100/80">
+          <span class="text-emerald-800/80 block text-[9.5px] font-medium">Margin / Cup</span>
+          <b class="text-emerald-900 font-semibold">${formatRp(item.cm)}</b>
         </div>
-        <div class="p-2 rounded-xl bg-stone-50">
-          <span class="text-zinc-500 block text-[9px] font-bold">Sales Mix</span>
-          <b id="meMix_${escHtml(item.id)}" class="text-zinc-900">${item.salesMix.toFixed(1)}%</b>
-          <span id="meStd_${escHtml(item.id)}" class="block text-[8px] text-zinc-400">std ${popBenchmark.toFixed(0)}%</span>
+        <div class="px-2.5 py-2 rounded-xl bg-stone-50/90 border border-stone-200/60">
+          <span class="text-zinc-500 block text-[9.5px] font-medium">Sales Mix</span>
+          <b id="meMix_${escHtml(item.id)}" class="text-zinc-900 font-semibold">${item.salesMix.toFixed(1)}%</b>
+          <span id="meStd_${escHtml(item.id)}" class="block text-[8.5px] text-zinc-400">std ${popBenchmark.toFixed(0)}%</span>
         </div>
-        <div class="p-2 rounded-xl bg-amber-50/60">
-          <span class="text-amber-900 block text-[9px] font-bold">Total Profit</span>
-          <b id="meProfit_${escHtml(item.id)}" class="text-zinc-900">${formatRp(item.totalProfit)}</b>
+        <div class="px-2.5 py-2 rounded-xl bg-amber-50/50 border border-amber-100/80">
+          <span class="text-amber-900/80 block text-[9.5px] font-medium">Total Profit</span>
+          <b id="meProfit_${escHtml(item.id)}" class="text-zinc-900 font-semibold">${formatRp(item.totalProfit)}</b>
         </div>
       </div>
 
-      <p id="meHint_${escHtml(item.id)}" class="text-[10px] leading-relaxed text-zinc-600 bg-stone-50 px-2.5 py-1.5 rounded-xl border border-stone-100">
-        💡 ${item.actionHint}
+      <p id="meHint_${escHtml(item.id)}" class="text-[10.5px] leading-relaxed text-zinc-600 bg-stone-50/80 px-3 py-2 rounded-xl border border-stone-100">
+        ${item.actionHint}
       </p>
-    </div>
+    </article>
   `).join('');
 }
 
@@ -375,33 +377,20 @@ function renderMenuEngPage(main) {
   )];
 
   main.innerHTML = `
-    <div class="grid grid-cols-3 gap-1 p-1 bg-stone-200 rounded-xl mb-3">
-      <button onclick="STATE.masterSubTab='ingredients'; renderCurrentTab();"
-        class="py-2 rounded-lg text-[11px] font-bold text-zinc-600">
-        🧪 Master (${STATE.ingredients.length})
-      </button>
-      <button onclick="STATE.masterSubTab='recipes'; renderCurrentTab();"
-        class="py-2 rounded-lg text-[11px] font-bold text-zinc-600">
-        ☕ Resep (${STATE.recipes.length})
-      </button>
-      <button onclick="STATE.masterSubTab='menu_eng'; renderCurrentTab();"
-        class="py-2 rounded-lg text-[11px] font-bold bg-white text-zinc-900 shadow-sm">
-        📈 Menu Eng
-      </button>
-    </div>
-
-    <section class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 mb-3 space-y-2.5">
-      <div class="flex items-center justify-between gap-2">
+    <section class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200/80 mb-3.5 space-y-3">
+      <div class="flex items-start justify-between gap-2.5">
         <div>
-          <h2 class="text-sm font-bold text-zinc-900">📈 Menu Engineering Matrix</h2>
-          <p class="text-[11px] text-zinc-500">Analisis Kasavana & Smith • <b>${periodLabel}</b></p>
+          <span class="text-[10px] uppercase tracking-widest text-amber-700 font-semibold">Kasavana & Smith Matrix</span>
+          <h2 class="text-[15px] font-bold tracking-tight text-zinc-900 mt-0.5">Menu Engineering</h2>
+          <p class="text-[11px] text-zinc-500">Periode Analisis • <span class="font-semibold text-zinc-700">${periodLabel}</span></p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button onclick="syncMenuEngFromDailyPos()" title="Tarik total cup dari Penjualan Menu Harian"
-            class="px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold active:scale-95">
+            class="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 border border-stone-200 text-zinc-700 text-[10.5px] font-semibold active:scale-95 transition">
             ↻ POS Harian
           </button>
-          <button onclick="downloadMenuEngPdf()" class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold active:scale-95">
+          <button onclick="downloadMenuEngPdf()"
+            class="px-3 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-semibold active:scale-95 transition">
             PDF
           </button>
         </div>
@@ -409,44 +398,44 @@ function renderMenuEngPage(main) {
 
       <div class="grid grid-cols-2 gap-2">
         <select onchange="setMenuEngPeriod(this.value, '${_escJsMe(STATE.menuEngYear)}')"
-          class="px-2.5 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
+          class="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50/90 text-xs font-semibold text-zinc-800 focus:border-amber-600 focus:outline-none">
           ${MENU_ENG_MONTH_NAMES.map((lbl, idx) => {
             const val = String(idx + 1).padStart(2, '0');
             return `<option value="${val}" ${val === STATE.menuEngMonth ? 'selected' : ''}>Bulan: ${lbl}</option>`;
           }).join('')}
         </select>
         <select onchange="setMenuEngPeriod('${_escJsMe(STATE.menuEngMonth)}', this.value)"
-          class="px-2.5 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold">
+          class="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50/90 text-xs font-semibold text-zinc-800 focus:border-amber-600 focus:outline-none">
           ${[2025, 2026, 2027, 2028].map(yr =>
             `<option value="${yr}" ${String(yr) === String(STATE.menuEngYear) ? 'selected' : ''}>Tahun: ${yr}</option>`
           ).join('')}
         </select>
       </div>
 
-      <div class="grid grid-cols-3 gap-1.5 text-[11px]">
-        <div class="p-2.5 rounded-xl bg-zinc-900 text-white">
-          <span class="text-[9px] text-zinc-400 block">Total Terjual</span>
-          <b id="meTotalUnits" class="text-xs text-amber-300">${formatNum(totalUnits)} cup</b>
+      <div class="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+        <div class="p-3 rounded-xl bg-zinc-900 text-white">
+          <span class="text-[9.5px] text-zinc-400 block font-medium">Total Terjual</span>
+          <b id="meTotalUnits" class="text-[13px] font-bold text-amber-300 mt-0.5 block">${formatNum(totalUnits)} cup</b>
         </div>
-        <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-zinc-500 block text-[9px] font-bold">Std Margin</span>
-          <b id="meAvgCm" class="text-xs text-emerald-700">${formatRp(avgCm)}</b>
+        <div class="p-3 rounded-xl bg-stone-50/90 border border-stone-200/80">
+          <span class="text-zinc-500 block text-[9.5px] font-medium">Std Margin</span>
+          <b id="meAvgCm" class="text-[13px] font-bold text-emerald-700 mt-0.5 block">${formatRp(avgCm)}</b>
         </div>
-        <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-          <span class="text-zinc-500 block text-[9px] font-bold">Total Profit</span>
-          <b id="meTotalProfit" class="text-xs text-zinc-900">${formatRp(totalProfitAll)}</b>
+        <div class="p-3 rounded-xl bg-stone-50/90 border border-stone-200/80">
+          <span class="text-zinc-500 block text-[9.5px] font-medium">Total Profit</span>
+          <b id="meTotalProfit" class="text-[13px] font-bold text-zinc-900 mt-0.5 block">${formatRp(totalProfitAll)}</b>
         </div>
       </div>
 
-      <div class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
-        <span id="meAutoSaveStatus" class="text-[10px] font-bold text-emerald-700">✓ Tersimpan otomatis (${periodLabel})</span>
-        <button onclick="saveMenuSalesToSheets(false)" class="text-[10px] font-bold text-amber-800 underline">Sync Sekarang</button>
+      <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
+        <span id="meAutoSaveStatus" class="text-[10.5px] font-medium text-emerald-700">Tersimpan otomatis • ${periodLabel}</span>
+        <button onclick="saveMenuSalesToSheets(false)" class="text-[10.5px] font-semibold text-amber-800 hover:underline">Sync Sekarang</button>
       </div>
 
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         ${dynamicCats.map(cat => `
           <button onclick="STATE.menuEngCat='${_escJsMe(cat)}'; renderCurrentTab();"
-            class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATE.menuEngCat === cat ? 'bg-amber-600 text-white' : 'bg-stone-100 text-zinc-600'}">
+            class="px-3 py-1.5 rounded-full text-[11px] font-medium shrink-0 transition ${STATE.menuEngCat === cat ? 'bg-zinc-900 text-white shadow-sm' : 'bg-stone-100 text-zinc-600 hover:bg-stone-200/70'}">
             ${cat === 'ALL' ? 'Semua Kategori' : escHtml(cat)}
           </button>
         `).join('')}
@@ -456,73 +445,73 @@ function renderMenuEngPage(main) {
         <input id="menuEngSearchInput" type="text" value="${escHtml(STATE.menuEngSearch)}"
           oninput="STATE.menuEngSearch=this.value; updateMenuEngCardsOnly();"
           placeholder="Cari nama menu dari ESB POS..."
-          class="w-full pl-3 pr-8 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs focus:border-amber-600 focus:outline-none" />
+          class="w-full pl-3.5 pr-8 py-2 rounded-xl border border-stone-200 bg-stone-50/80 focus:bg-white text-xs text-zinc-800 focus:border-amber-600 focus:outline-none transition" />
         <button type="button" onclick="STATE.menuEngSearch=''; const el=document.getElementById('menuEngSearchInput'); if(el) el.value=''; updateMenuEngCardsOnly();"
-          class="absolute right-2.5 text-zinc-400 text-xs font-bold">✕</button>
+          class="absolute right-2.5 text-zinc-400 hover:text-zinc-600 text-xs font-semibold">✕</button>
       </div>
     </section>
 
-    <section class="mb-3">
-      <div class="flex items-center justify-between mb-1.5 px-0.5">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Filter Kuadran Matriks 2×2</span>
+    <section class="mb-3.5">
+      <div class="flex items-center justify-between mb-2 px-0.5">
+        <span class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">Kuadran Matriks 2×2</span>
         ${STATE.menuEngQuad !== 'ALL' ? `
-          <button onclick="STATE.menuEngQuad='ALL'; renderCurrentTab();" class="text-[10px] font-bold text-amber-700 underline">
+          <button onclick="STATE.menuEngQuad='ALL'; renderCurrentTab();" class="text-[10.5px] font-semibold text-amber-700 hover:underline">
             Tampilkan Semua (${items.length})
           </button>
-        ` : `<span class="text-[10px] text-zinc-400">Ketuk kotak untuk filter</span>`}
+        ` : `<span class="text-[10px] text-zinc-400">Ketuk kartu untuk filter</span>`}
       </div>
       <div class="grid grid-cols-2 gap-2">
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PLOWHORSE' ? 'ALL' : 'PLOWHORSE'; renderCurrentTab();"
-          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PLOWHORSE' ? 'bg-amber-600 text-white border-amber-700 shadow-sm' : 'bg-white border-amber-200 text-amber-950'}">
+          class="p-3 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PLOWHORSE' ? 'bg-amber-600 text-white border-amber-700 shadow-sm' : 'bg-white border-stone-200/90 text-zinc-900 hover:border-amber-300'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold">🐎 Plowhorse</span>
-            <span id="meCount_PLOWHORSE" class="text-sm font-black">${counts.PLOWHORSE}</span>
+            <span class="text-xs font-semibold">Plowhorse</span>
+            <span id="meCount_PLOWHORSE" class="text-sm font-bold tabular-nums ${STATE.menuEngQuad === 'PLOWHORSE' ? 'text-white' : 'text-amber-700'}">${counts.PLOWHORSE}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PLOWHORSE' ? 'text-amber-100' : 'text-zinc-500'}">Laris Tinggi • Margin Rendah</p>
+          <p class="text-[9.5px] mt-0.5 ${STATE.menuEngQuad === 'PLOWHORSE' ? 'text-amber-100' : 'text-zinc-500'}">Laris Tinggi • Margin Rendah</p>
         </button>
 
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'STAR' ? 'ALL' : 'STAR'; renderCurrentTab();"
-          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'STAR' ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-white border-emerald-200 text-emerald-950'}">
+          class="p-3 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'STAR' ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-white border-stone-200/90 text-zinc-900 hover:border-emerald-300'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold">⭐ Star</span>
-            <span id="meCount_STAR" class="text-sm font-black">${counts.STAR}</span>
+            <span class="text-xs font-semibold">Star</span>
+            <span id="meCount_STAR" class="text-sm font-bold tabular-nums ${STATE.menuEngQuad === 'STAR' ? 'text-white' : 'text-emerald-700'}">${counts.STAR}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'STAR' ? 'text-emerald-100' : 'text-zinc-500'}">Laris Tinggi • Margin Tinggi</p>
+          <p class="text-[9.5px] mt-0.5 ${STATE.menuEngQuad === 'STAR' ? 'text-emerald-100' : 'text-zinc-500'}">Laris Tinggi • Margin Tinggi</p>
         </button>
 
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'DOG' ? 'ALL' : 'DOG'; renderCurrentTab();"
-          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'DOG' ? 'bg-rose-600 text-white border-rose-700 shadow-sm' : 'bg-white border-rose-200 text-rose-950'}">
+          class="p-3 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'DOG' ? 'bg-rose-600 text-white border-rose-700 shadow-sm' : 'bg-white border-stone-200/90 text-zinc-900 hover:border-rose-300'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold">🐕 Dog</span>
-            <span id="meCount_DOG" class="text-sm font-black">${counts.DOG}</span>
+            <span class="text-xs font-semibold">Dog</span>
+            <span id="meCount_DOG" class="text-sm font-bold tabular-nums ${STATE.menuEngQuad === 'DOG' ? 'text-white' : 'text-rose-700'}">${counts.DOG}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'DOG' ? 'text-rose-100' : 'text-zinc-500'}">Kurang Laris • Margin Rendah</p>
+          <p class="text-[9.5px] mt-0.5 ${STATE.menuEngQuad === 'DOG' ? 'text-rose-100' : 'text-zinc-500'}">Kurang Laris • Margin Rendah</p>
         </button>
 
         <button onclick="STATE.menuEngQuad = STATE.menuEngQuad === 'PUZZLE' ? 'ALL' : 'PUZZLE'; renderCurrentTab();"
-          class="p-2.5 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PUZZLE' ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-white border-indigo-200 text-indigo-950'}">
+          class="p-3 rounded-2xl border text-left transition ${STATE.menuEngQuad === 'PUZZLE' ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-white border-stone-200/90 text-zinc-900 hover:border-indigo-300'}">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold">🧩 Puzzle</span>
-            <span id="meCount_PUZZLE" class="text-sm font-black">${counts.PUZZLE}</span>
+            <span class="text-xs font-semibold">Puzzle</span>
+            <span id="meCount_PUZZLE" class="text-sm font-bold tabular-nums ${STATE.menuEngQuad === 'PUZZLE' ? 'text-white' : 'text-indigo-700'}">${counts.PUZZLE}</span>
           </div>
-          <p class="text-[9px] mt-0.5 ${STATE.menuEngQuad === 'PUZZLE' ? 'text-indigo-100' : 'text-zinc-500'}">Kurang Laris • Margin Tinggi</p>
+          <p class="text-[9.5px] mt-0.5 ${STATE.menuEngQuad === 'PUZZLE' ? 'text-indigo-100' : 'text-zinc-500'}">Kurang Laris • Margin Tinggi</p>
         </button>
       </div>
     </section>
 
     ${items.length === 0 ? `
-      <div class="bg-white p-8 rounded-2xl text-center border border-stone-200">
-        <p class="text-xs text-zinc-500 mb-2.5">Belum ada data resep untuk dianalisis.</p>
-        <button onclick="STATE.masterSubTab='recipes'; renderCurrentTab();" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold">
+      <div class="bg-white p-8 rounded-2xl text-center border border-stone-200/90">
+        <p class="text-xs text-zinc-500 mb-3">Belum ada data resep untuk dianalisis.</p>
+        <button onclick="switchTab('recipes');" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-semibold">
           + Buat Resep HPP Dulu
         </button>
       </div>
     ` : `
-      <section id="menuEngCardsContainer" class="space-y-2.5 mb-3">
+      <section id="menuEngCardsContainer" class="space-y-2.5 mb-3.5">
         ${buildMenuEngCardsHtml()}
       </section>
 
-      <button onclick="saveMenuSalesToSheets(false)" class="w-full py-3 rounded-2xl bg-zinc-900 text-white font-bold text-xs shadow-sm active:scale-95">
+      <button onclick="saveMenuSalesToSheets(false)" class="w-full py-3 rounded-2xl bg-zinc-900 text-white font-semibold text-xs shadow-sm active:scale-95 transition">
         Simpan & Sinkronkan Periode ${periodLabel}
       </button>
     `}
@@ -591,18 +580,6 @@ function downloadMenuEngPdf() {
         return;
       }
       baseRender(main);
-      const switcher = main.querySelector('.grid.grid-cols-2');
-      if (switcher) {
-        switcher.className = 'grid grid-cols-3 gap-1 p-1 bg-stone-200 rounded-xl mb-3';
-        switcher.querySelectorAll('button').forEach(b => {
-          b.className = b.className.replace('text-xs', 'text-[11px]');
-        });
-        const btn = document.createElement('button');
-        btn.className = 'py-2 rounded-lg text-[11px] font-bold text-zinc-600';
-        btn.textContent = '📈 Menu Eng';
-        btn.onclick = () => { STATE.masterSubTab = 'menu_eng'; renderCurrentTab(); };
-        switcher.appendChild(btn);
-      }
     };
     wrapped._hasMenuEng = true;
     window.renderMasterTab = wrapped;
