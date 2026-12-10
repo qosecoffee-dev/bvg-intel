@@ -23,7 +23,7 @@ function quickOrderFromAlert(ingId) {
 }
 
 function buildPoListHtml() {
-  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate).slice(0, 10) === STATE.poDate);
+  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate || o.date || '').slice(0, 10) === STATE.poDate);
   if (dailyOrders.length === 0) {
     return `
       <div class="bg-white p-7 rounded-2xl text-center border border-dashed border-stone-200 space-y-2.5">
@@ -167,7 +167,7 @@ function renderPoVendorTab(main) {
   const isPo = (STATE.activeTab === 'vendor') ? false : (STATE.poSubTab !== 'vendor');
   const [yStr, mStr, dStr] = STATE.poDate.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate).slice(0, 10) === STATE.poDate);
+  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate || o.date || '').slice(0, 10) === STATE.poDate);
 
   main.innerHTML = `
     <div class="grid grid-cols-2 gap-1.5 p-1 bg-stone-200/90 rounded-xl mb-3">
@@ -269,55 +269,132 @@ function renderPoVendorTab(main) {
   `;
 }
 
+window._poRowCounter = 0;
+
+function registerPoRowCallback(rowIdx) {
+  const prefix = `poAc_${rowIdx}`;
+  window._acCallbacks[prefix] = (ing) => {
+    const stockEl = document.getElementById(`poSisaStock_${rowIdx}`);
+    if (stockEl) stockEl.value = getCurrentStock(ing.id);
+    const u1 = document.getElementById(`poUnitLabel1_${rowIdx}`);
+    const u2 = document.getElementById(`poUnitLabel2_${rowIdx}`);
+    if (u1) u1.textContent = ing.unit;
+    if (u2) u2.textContent = ing.unit;
+    const qtyEl = document.getElementById(`poQtyOrder_${rowIdx}`);
+    if (qtyEl) qtyEl.focus();
+  };
+}
+
+function buildPoItemRowHtml(rowIdx, prefill = {}, allowRemove = true) {
+  const sorted = getSortedIngredients();
+  const targetIngId = prefill.ingId || '';
+  const selectedIng = targetIngId ? sorted.find(x => String(x.id) === String(targetIngId)) : null;
+  const autoStock = prefill.sisaStock !== undefined ? prefill.sisaStock : (selectedIng ? getCurrentStock(selectedIng.id) : 0);
+  const unitLabel = selectedIng ? selectedIng.unit : (prefill.unit || 'unit');
+  const prefix = `poAc_${rowIdx}`;
+
+  return `
+    <div id="poItemRow_${rowIdx}" data-po-row="${rowIdx}" class="p-3 rounded-2xl bg-stone-50/90 border border-stone-200/90 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-bold uppercase tracking-wide text-amber-800 po-row-badge">Item Bahan #${rowIdx + 1}</span>
+        ${allowRemove ? `
+          <button type="button" onclick="removePoItemRow(${rowIdx})"
+            class="text-[10px] px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">
+            Hapus
+          </button>
+        ` : ''}
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">Nama Bahan Baku (Pencarian Cepat)</label>
+        ${renderIngAutocompleteHtml(prefix, selectedIng ? selectedIng.id : '', 'Ketik nama bahan baku bar...')}
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Sisa Stock (<span id="poUnitLabel1_${rowIdx}">${escHtml(unitLabel)}</span>)</label>
+          <input id="poSisaStock_${rowIdx}" type="number" step="any" inputmode="decimal" value="${autoStock}"
+            class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white font-bold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">Jumlah Order (<span id="poUnitLabel2_${rowIdx}">${escHtml(unitLabel)}</span>)</label>
+          <input id="poQtyOrder_${rowIdx}" type="number" step="any" inputmode="decimal" value="${prefill.qtyOrder !== undefined ? prefill.qtyOrder : ''}" placeholder="Masukkan jumlah"
+            class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40 text-xs font-bold focus:bg-white focus:outline-none" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-zinc-700 mb-1">Keterangan Item (Opsional)</label>
+        <input id="poItemNotes_${rowIdx}" type="text" value="${escHtml(prefill.notes || '')}" placeholder="Catatan kemasan, merk, atau urgensi..."
+          class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white" />
+      </div>
+    </div>
+  `;
+}
+
+function renumberPoItemRows() {
+  const rows = document.querySelectorAll('#poItemsContainer [data-po-row]');
+  rows.forEach((el, idx) => {
+    const badge = el.querySelector('.po-row-badge');
+    if (badge) badge.textContent = `Item Bahan #${idx + 1}`;
+  });
+}
+
+function addPoItemRow(prefill = {}) {
+  const container = document.getElementById('poItemsContainer');
+  if (!container) return;
+  const rowIdx = window._poRowCounter++;
+  registerPoRowCallback(rowIdx);
+  container.insertAdjacentHTML('beforeend', buildPoItemRowHtml(rowIdx, prefill, true));
+  renumberPoItemRows();
+}
+
+function removePoItemRow(rowIdx) {
+  const rows = document.querySelectorAll('#poItemsContainer [data-po-row]');
+  if (rows.length <= 1) {
+    showToast('Minimal harus ada 1 item bahan baku');
+    return;
+  }
+  const el = document.getElementById(`poItemRow_${rowIdx}`);
+  if (el) el.remove();
+  renumberPoItemRows();
+}
+
 function openPurchaseOrderModal(editPoOrId = null, preselectIngId = null) {
   const editPo = (editPoOrId && typeof editPoOrId === 'string')
     ? (STATE.purchaseOrders.find(x => String(x.poId) === String(editPoOrId)) || null)
     : editPoOrId;
 
-  const sorted = getSortedIngredients();
-  const targetIngId = editPo ? editPo.ingId : (preselectIngId || '');
-  const selectedIng = targetIngId ? sorted.find(x => String(x.id) === String(targetIngId)) : null;
-  const autoStock = editPo ? editPo.sisaStock : (selectedIng ? getCurrentStock(selectedIng.id) : 0);
-  const unitLabel = selectedIng ? selectedIng.unit : (editPo ? editPo.unit : 'unit');
+  window._poRowCounter = 0;
+  const firstIdx = window._poRowCounter++;
+  registerPoRowCallback(firstIdx);
 
-  window._acCallbacks['poAc'] = (ing) => {
-    const stockEl = document.getElementById('poSisaStock');
-    if (stockEl) stockEl.value = getCurrentStock(ing.id);
-    const u1 = document.getElementById('poUnitLabel1');
-    const u2 = document.getElementById('poUnitLabel2');
-    if (u1) u1.textContent = ing.unit;
-    if (u2) u2.textContent = ing.unit;
-    const qtyEl = document.getElementById('poQtyOrder');
-    if (qtyEl) qtyEl.focus();
-  };
+  const initialPrefill = editPo
+    ? {
+        ingId: editPo.ingId,
+        sisaStock: editPo.sisaStock,
+        qtyOrder: editPo.qtyOrder,
+        unit: editPo.unit,
+        notes: editPo.notes || ''
+      }
+    : {
+        ingId: preselectIngId || ''
+      };
 
   openModal(editPo ? 'Edit Order Bahan Baku' : '+ Order Bahan Baku Bar', `
     <div class="space-y-3">
-      <div>
-        <label class="block text-xs font-bold text-zinc-700 mb-1">Nama Bahan Baku (Pencarian Cepat)</label>
-        ${renderIngAutocompleteHtml('poAc', selectedIng ? selectedIng.id : '', 'Ketik nama bahan baku bar...')}
+      <div id="poItemsContainer" class="space-y-2.5">
+        ${buildPoItemRowHtml(firstIdx, initialPrefill, !editPo)}
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="block text-xs font-bold text-zinc-700 mb-1">Sisa Stock (<span id="poUnitLabel1">${escHtml(unitLabel)}</span>)</label>
-          <input id="poSisaStock" type="number" step="any" inputmode="decimal" value="${autoStock}"
-            class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-stone-50 font-bold" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-zinc-700 mb-1">Jumlah Order (<span id="poUnitLabel2">${escHtml(unitLabel)}</span>)</label>
-          <input id="poQtyOrder" type="number" step="any" inputmode="decimal" value="${editPo ? editPo.qtyOrder : ''}" placeholder="Masukkan jumlah"
-            class="w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/40 text-xs font-bold focus:bg-white focus:outline-none" />
-        </div>
-      </div>
+
+      ${!editPo ? `
+        <button type="button" onclick="addPoItemRow()"
+          class="w-full py-2.5 rounded-xl border border-dashed border-amber-500 bg-amber-50/60 hover:bg-amber-100/70 text-amber-900 font-bold text-xs active:scale-95">
+          + Tambah Baris Bahan
+        </button>
+      ` : ''}
+
       <div>
         <label class="block text-xs font-bold text-zinc-700 mb-1">Tanggal yang Dibutuhkan</label>
         <input id="poNeededDate" type="date" value="${editPo ? (editPo.neededDate || STATE.poDate) : STATE.poDate}"
           class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white font-semibold" />
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-zinc-700 mb-1">Keterangan</label>
-        <textarea id="poNotes" rows="2" placeholder="Catatan kemasan, merk, atau urgensi..."
-          class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs">${escHtml(editPo ? (editPo.notes || '') : '')}</textarea>
       </div>
 
       ${renderPicPinBoxHtml('poAuth', 'PIC Pengaju Purchasing Order')}
@@ -331,29 +408,29 @@ function openPurchaseOrderModal(editPoOrId = null, preselectIngId = null) {
 }
 
 async function submitPurchaseOrderForm(editPoId) {
-  const ingId = document.getElementById('poAc_val')?.value || '';
-  const ing = STATE.ingredients.find(x => String(x.id) === String(ingId));
-  const sisaStock = Number(document.getElementById('poSisaStock')?.value) || 0;
-  const qtyOrder = Number(document.getElementById('poQtyOrder')?.value) || 0;
   const neededDate = document.getElementById('poNeededDate')?.value || '';
-  const notes = (document.getElementById('poNotes')?.value || '').trim();
+  const rowEls = Array.from(document.querySelectorAll('#poItemsContainer [data-po-row]'));
+  const orders = [];
 
-  if (!ing || qtyOrder <= 0) {
-    showToast('Pilih bahan dari pencarian dan isi jumlah order > 0');
-    return;
-  }
+  for (let i = 0; i < rowEls.length; i++) {
+    const rowIdx = rowEls[i].getAttribute('data-po-row');
+    const ingId = document.getElementById(`poAc_${rowIdx}_val`)?.value || '';
+    const ing = STATE.ingredients.find(x => String(x.id) === String(ingId));
+    const sisaStock = Number(document.getElementById(`poSisaStock_${rowIdx}`)?.value) || 0;
+    const qtyOrder = Number(document.getElementById(`poQtyOrder_${rowIdx}`)?.value) || 0;
+    const notes = (document.getElementById(`poItemNotes_${rowIdx}`)?.value || '').trim();
 
-  const auth = getPicPinValues('poAuth');
-  if (!auth) return;
+    if (!ing && qtyOrder <= 0 && rowEls.length > 1) {
+      continue;
+    }
 
-  closeModal();
+    if (!ing || qtyOrder <= 0) {
+      showToast(`Baris #${i + 1}: pilih bahan dari pencarian dan isi jumlah order > 0`);
+      return;
+    }
 
-  await postToBackend({
-    action: 'savePurchaseOrder',
-    picName: auth.picName,
-    pin: auth.pin,
-    order: {
-      poId: editPoId || ('po_' + Date.now()),
+    orders.push({
+      poId: editPoId || ('po_' + Date.now() + '_' + i),
       poDate: STATE.poDate,
       ingId: ing.id,
       ingName: ing.name,
@@ -363,8 +440,30 @@ async function submitPurchaseOrderForm(editPoId) {
       qtyOrder,
       neededDate,
       notes
-    }
-  }, `Order ${ing.name} disimpan oleh ${auth.picName}!`);
+    });
+  }
+
+  if (orders.length === 0) {
+    showToast('Pilih minimal 1 bahan dari pencarian dan isi jumlah order > 0');
+    return;
+  }
+
+  const auth = getPicPinValues('poAuth');
+  if (!auth) return;
+
+  closeModal();
+
+  const labelMsg = orders.length === 1
+    ? `Order ${orders[0].ingName} disimpan oleh ${auth.picName}!`
+    : `${orders.length} item Purchasing Order disimpan oleh ${auth.picName}!`;
+
+  await postToBackend({
+    action: 'savePurchaseOrder',
+    picName: auth.picName,
+    pin: auth.pin,
+    order: orders[0],
+    orders
+  }, labelMsg);
 }
 
 async function deletePoAction(poId) {
@@ -911,7 +1010,7 @@ function downloadParStockPdf() {
 function downloadPoPdf() {
   const doc = createPdfDoc('p');
   if (!doc) return;
-  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate).slice(0, 10) === STATE.poDate);
+  const dailyOrders = STATE.purchaseOrders.filter(o => String(o.poDate || o.date || '').slice(0, 10) === STATE.poDate);
   const lastPic = dailyOrders.length > 0 ? (dailyOrders[dailyOrders.length - 1].picName || '-') : '-';
 
   doc.setFontSize(13);
